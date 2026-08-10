@@ -89,7 +89,12 @@ const adSlots = {
 const businessInfo = {
   siteName: '잼모아',
   siteUrl: 'https://jammoa.com',
+  companyName: '베스테노(Besteno)',
   operator: '조근형',
+  businessNumber: '149-01-03629',
+  businessAddress: '경기도 화성시 동탄중심상가2길 37, 902호 V27(반송동, 필프라자)',
+  businessType: '도매 및 소매업',
+  businessCategory: '전자상거래 소매 중개업',
   email: 'jojason426@gmail.com',
 }
 const infoPages = [
@@ -111,7 +116,12 @@ const infoPages = [
     paragraphs: [
       `사이트명: ${businessInfo.siteName}`,
       `비즈채널 URL: ${businessInfo.siteUrl}`,
-      `운영자: ${businessInfo.operator}`,
+      `상호: ${businessInfo.companyName}`,
+      `대표자: ${businessInfo.operator}`,
+      `사업자등록번호: ${businessInfo.businessNumber}`,
+      `사업장 소재지: ${businessInfo.businessAddress}`,
+      `업태: ${businessInfo.businessType}`,
+      `종목: ${businessInfo.businessCategory}`,
       `문의 이메일: ${businessInfo.email}`,
       '잼모아는 게시판형 유머 콘텐츠를 정리해 제공하는 온라인 콘텐츠 서비스입니다.',
       '서비스 운영, 광고, 제휴, 권리 침해 신고와 관련된 문의는 위 이메일로 접수합니다.',
@@ -684,8 +694,16 @@ function App() {
                 <dd>{businessInfo.siteName}</dd>
               </div>
               <div>
-                <dt>운영자</dt>
+                <dt>운영사</dt>
+                <dd>{businessInfo.companyName}</dd>
+              </div>
+              <div>
+                <dt>대표자</dt>
                 <dd>{businessInfo.operator}</dd>
+              </div>
+              <div>
+                <dt>사업자번호</dt>
+                <dd>{businessInfo.businessNumber}</dd>
               </div>
               <div>
                 <dt>공식 URL</dt>
@@ -828,7 +846,10 @@ function ForumFrame({
         </nav>
         <div className="footer-notice">
           <p>
-            사이트명: {businessInfo.siteName} · 공식 URL: {businessInfo.siteUrl} · 운영자: {businessInfo.operator}
+            사이트명: {businessInfo.siteName} · 공식 URL: {businessInfo.siteUrl} · 상호: {businessInfo.companyName} · 대표자: {businessInfo.operator} · 사업자등록번호: {businessInfo.businessNumber}
+          </p>
+          <p>
+            사업장 소재지: {businessInfo.businessAddress} · 업태: {businessInfo.businessType} · 종목: {businessInfo.businessCategory}
           </p>
           <p>
             잼모아는 웹상에 공개된 유머, 짤방, 이슈성 콘텐츠를 수집한 뒤 요약, 분류, 출처 정보를 중심으로 정리해 소개합니다.
