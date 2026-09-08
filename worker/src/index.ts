@@ -48,7 +48,10 @@ export default {
     }
 
     if (!url.pathname.startsWith('/api/')) {
-      return env.ASSETS.fetch(request)
+      if (shouldServeAssetDirectly(url.pathname)) {
+        return env.ASSETS.fetch(request)
+      }
+      return serveAppPage(request, env)
     }
 
     try {
@@ -106,6 +109,33 @@ export default {
   },
 }
 
+function shouldServeAssetDirectly(pathname: string): boolean {
+  return /^\/(assets|icons?|favicon|google|ads\.txt|robots\.txt)/.test(pathname) || /\.[a-z0-9]+$/i.test(pathname)
+}
+
+async function serveAppPage(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url)
+  const assetRequest = new Request(`${url.origin}/`, request)
+  const assetResponse = await env.ASSETS.fetch(assetRequest)
+  const shouldNoindex = url.pathname === '/ads' || url.pathname.startsWith('/notices/') || url.searchParams.has('q')
+
+  if (!shouldNoindex) {
+    return assetResponse
+  }
+
+  const transformed = new HTMLRewriter()
+    .on('meta[name="robots"]', {
+      element(element) {
+        element.setAttribute('content', 'noindex, follow')
+      },
+    })
+    .transform(assetResponse)
+  const headers = new Headers(transformed.headers)
+  headers.set('x-robots-tag', 'noindex, follow')
+  headers.set('cache-control', 'public, max-age=60')
+  return new Response(transformed.body, { status: transformed.status, headers })
+}
+
 type SocialPost = {
   id: string
   title: string
@@ -130,6 +160,7 @@ async function servePostPage(request: Request, env: Env, id: string): Promise<Re
   const imagePath = post.image_url || post.source_image_url
   const imageUrl = imagePath ? new URL(imagePath, url.origin).toString() : null
   const pageTitle = `${post.title} | \uC7BC\uBAA8\uC544`
+  const shouldNoindex = isLowQualityPost(post)
   // Cloudflare Assets redirects /index.html to /. Fetch the root asset directly so
   // the transformed post response remains a 200 instead of inheriting that 307.
   const assetRequest = new Request(`${url.origin}/`, request)
@@ -138,6 +169,7 @@ async function servePostPage(request: Request, env: Env, id: string): Promise<Re
   let rewriter = new HTMLRewriter()
     .on('title', { element(element) { element.setInnerContent(pageTitle) } })
     .on('link[rel="canonical"]', { element(element) { element.setAttribute('href', canonicalUrl) } })
+    .on('meta[name="robots"]', { element(element) { element.setAttribute('content', shouldNoindex ? 'noindex, follow' : 'index, follow') } })
     .on('meta[name="description"]', { element(element) { element.setAttribute('content', description) } })
     .on('meta[property="og:type"]', { element(element) { element.setAttribute('content', 'article') } })
     .on('meta[property="og:title"]', { element(element) { element.setAttribute('content', post.title) } })
@@ -157,8 +189,17 @@ async function servePostPage(request: Request, env: Env, id: string): Promise<Re
   const transformed = rewriter.transform(assetResponse)
   const headers = new Headers(transformed.headers)
   headers.set('x-jammoa-social-meta', 'dynamic')
+  if (shouldNoindex) {
+    headers.set('x-robots-tag', 'noindex, follow')
+  }
   headers.set('cache-control', 'public, max-age=60')
   return new Response(transformed.body, { status: transformed.status, headers })
+}
+
+function isLowQualityPost(post: SocialPost): boolean {
+  const text = toDescription(`${post.title} ${post.summary || ''} ${post.body || ''}`)
+  const hasImage = Boolean(post.image_url || post.source_image_url)
+  return !hasImage || text.length < 220
 }
 
 function toDescription(value: string): string {
@@ -173,17 +214,18 @@ const siteOrigin = 'https://jammoa.com'
 
 async function serveSitemap(env: Env): Promise<Response> {
   const posts = await env.DB.prepare(
-    "SELECT id, published_at FROM posts WHERE status = 'published' ORDER BY published_at DESC LIMIT 300",
+    "SELECT id, published_at FROM posts WHERE status = 'published' AND COALESCE(image_url, source_image_url, '') != '' AND LENGTH(COALESCE(title, '') || ' ' || COALESCE(summary, '') || ' ' || COALESCE(body, '')) >= 220 ORDER BY published_at DESC LIMIT 300",
   ).all<{ id: string; published_at: string | null }>()
   const now = new Date().toISOString()
   const urls = [
     { loc: `${siteOrigin}/`, lastmod: now },
     { loc: `${siteOrigin}/about`, lastmod: now },
+    { loc: `${siteOrigin}/editorial`, lastmod: now },
+    { loc: `${siteOrigin}/business`, lastmod: now },
     { loc: `${siteOrigin}/contact`, lastmod: now },
     { loc: `${siteOrigin}/privacy`, lastmod: now },
     { loc: `${siteOrigin}/terms`, lastmod: now },
     { loc: `${siteOrigin}/content-policy`, lastmod: now },
-    { loc: `${siteOrigin}/ads`, lastmod: now },
     ...((posts.results ?? []).map((post) => ({
       loc: `${siteOrigin}/posts/${encodeURIComponent(post.id)}`,
       lastmod: post.published_at || now,

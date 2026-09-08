@@ -11,6 +11,16 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://jammoa.com/editorial</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://jammoa.com/business</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://jammoa.com/contact</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
@@ -29,11 +39,6 @@
     <loc>https://jammoa.com/content-policy</loc>
     <changefreq>yearly</changefreq>
     <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://jammoa.com/ads</loc>
-    <changefreq>yearly</changefreq>
-    <priority>0.5</priority>
   </url>
   <url>
     <loc>https://jammoa.com/posts/post-001</loc>

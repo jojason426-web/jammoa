@@ -97,17 +97,33 @@ const businessInfo = {
   businessCategory: '전자상거래 소매 중개업',
   email: 'jojason426@gmail.com',
 }
+
+const noindexPaths = ['/ads']
+
 const infoPages = [
   {
     path: '/about',
     title: '서비스 소개',
     paragraphs: [
-      '잼모아는 국내 온라인에서 반응 좋은 유머, 짤방, 이슈성 글을 보기 쉽게 정리하는 게시판형 콘텐츠 사이트입니다.',
+      '잼모아는 국내 온라인에서 반응 좋은 유머, 짤방, 이슈성 글을 선별해 보기 쉽게 정리하는 게시판형 콘텐츠 사이트입니다.',
       `사이트명: ${businessInfo.siteName}`,
       `공식 URL: ${businessInfo.siteUrl}`,
-      `운영자: ${businessInfo.operator}`,
-      '이 사이트는 독자가 빠르게 글을 찾고 읽을 수 있도록 게시판, 검색, 인기글, 상세 페이지를 제공합니다.',
-      '성인물, 혐오, 불법 행위 조장, 저작권 침해 콘텐츠는 운영 정책에 따라 제한합니다.',
+      `운영사: ${businessInfo.companyName}`,
+      `대표자: ${businessInfo.operator}`,
+      '잼모아 편집팀은 공개 커뮤니티와 온라인 게시판에서 화제가 된 글을 확인한 뒤 제목, 대표 이미지, 본문 가독성, 카테고리를 검수해 게시합니다.',
+      '이 사이트는 독자가 빠르게 글을 찾고 읽을 수 있도록 게시판, 검색, 인기글, 상세 페이지를 제공하며 모바일과 PC에서 모두 읽기 쉬운 구성을 유지합니다.',
+      '성인물, 혐오, 불법 행위 조장, 개인정보 노출, 저작권 침해 우려가 있는 콘텐츠는 운영 정책에 따라 제한하거나 삭제합니다.',
+    ],
+  },
+  {
+    path: '/editorial',
+    title: '편집팀 안내',
+    paragraphs: [
+      '잼모아 편집팀은 사이트 주제에 맞는 유머, 짤방, 이슈성 콘텐츠를 선별하고 독자가 이해하기 쉽도록 정리합니다.',
+      '게시 전 확인 항목은 제목과 본문 일치 여부, 이미지 관련성, 선정성 여부, 혐오 및 불법 표현 여부, 권리 침해 가능성입니다.',
+      '출처가 명확하지 않거나 본문이 지나치게 짧아 독립적인 읽을거리가 부족한 글은 공개 범위에서 제외하거나 검색 색인 대상에서 제외합니다.',
+      '문제가 되는 게시물은 문의 접수 후 확인하며, 필요한 경우 수정, 비공개, 삭제 조치를 진행합니다.',
+      `편집 및 운영 문의: ${businessInfo.email}`,
     ],
   },
   {
@@ -132,6 +148,7 @@ const infoPages = [
     title: '문의',
     paragraphs: [
       `사이트명: ${businessInfo.siteName}`,
+      `운영사: ${businessInfo.companyName}`,
       `운영자: ${businessInfo.operator}`,
       '운영 문의, 저작권 신고, 광고 및 제휴 문의는 이메일로 접수합니다.',
       `이메일: ${businessInfo.email}`,
@@ -163,6 +180,7 @@ const infoPages = [
     paragraphs: [
       '잼모아는 안전한 광고 게재를 위해 콘텐츠 검수 기준을 운영합니다.',
       '성적으로 노골적인 콘텐츠, 폭력적이거나 혐오적인 콘텐츠, 불법 행위 조장 콘텐츠는 허용하지 않습니다.',
+      '본문이 지나치게 짧거나 이미지와 제목이 맞지 않는 저품질 게시물은 보완 전까지 검색 색인 대상에서 제외합니다.',
       '저작권자가 삭제를 요청하면 확인 후 신속히 조치합니다.',
     ],
   },
@@ -205,6 +223,15 @@ function App() {
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
+
+  useEffect(() => {
+    const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]')
+    if (!robots) return
+
+    const hasSearchQuery = new URLSearchParams(window.location.search).has('q')
+    const shouldNoindex = noindexPaths.includes(currentPath) || currentPath.startsWith('/notices/') || hasSearchQuery
+    robots.setAttribute('content', shouldNoindex ? 'noindex, follow' : 'index, follow')
+  }, [currentPath, query])
 
   const filteredPosts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
