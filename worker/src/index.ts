@@ -1,18 +1,15 @@
-type Env = {
-  DB: D1Database
-  IMAGES: R2Bucket
-  CRAWL_QUEUE: Queue<CrawlMessage>
-  ASSETS: Fetcher
-}
-
-type CrawlMessage = {
-  sourceId: string
-  targetUrl: string
-}
-
-const jsonHeaders = {
-  'content-type': 'application/json; charset=utf-8',
-}
+import { handleCommunityRoute } from './community.ts'
+import {
+  type CrawlMessage,
+  type Env,
+  approvedPostClause,
+  escapeHtml,
+  json,
+  publicFrom,
+  sameOriginRequest,
+  siteOrigin,
+  visitorIdentity,
+} from './shared.ts'
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -84,6 +81,9 @@ export default {
         return addVote(request, env, voteMatch[1])
       }
 
+      const communityResponse = await handleCommunityRoute(request, env, url)
+      if (communityResponse) return communityResponse
+
       if (url.pathname === '/api/crawl/enqueue' && request.method === 'POST') {
         const body = (await request.json()) as CrawlMessage
         await env.CRAWL_QUEUE.send(body)
@@ -127,7 +127,7 @@ function shouldServeAssetDirectly(pathname: string): boolean {
 
 async function serveAppPage(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url)
-  const knownPages = new Set(['/', '/humor-lab', '/about', '/editorial', '/business', '/contact', '/privacy', '/terms', '/content-policy', '/ads'])
+  const knownPages = new Set(['/', '/humor-lab', '/about', '/editorial', '/business', '/contact', '/privacy', '/terms', '/content-policy', '/ads', '/write', '/admin'])
   if (!knownPages.has(url.pathname) && !/^\/notices\/(notice-rules|notice-moderation|notice-safety)$/.test(url.pathname)) {
     return new Response('페이지를 찾을 수 없습니다.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } })
   }
@@ -135,7 +135,7 @@ async function serveAppPage(request: Request, env: Env): Promise<Response> {
   const assetResponse = await env.ASSETS.fetch(assetRequest)
   const boardNames: Record<string, string> = { humor: '유머', meme: '짤방', video: '움짤', issue: '이슈', legend: '레전드' }
   const board = url.searchParams.get('board')
-  let shouldNoindex = url.pathname === '/ads' || url.pathname.startsWith('/notices/') || url.searchParams.has('q') || url.searchParams.get('sort') === 'best' || Boolean(board && !boardNames[board])
+  let shouldNoindex = url.pathname === '/ads' || url.pathname === '/write' || url.pathname === '/admin' || url.pathname.startsWith('/notices/') || url.searchParams.has('q') || url.searchParams.get('sort') === 'best' || Boolean(board && !boardNames[board])
   let rewriter = new HTMLRewriter()
   if (url.pathname === '/') {
     const rawPage = Number(url.searchParams.get('page') || 1)
@@ -177,13 +177,13 @@ async function serveAppPage(request: Request, env: Env): Promise<Response> {
   }
   const transformed = rewriter.transform(assetResponse)
   const headers = new Headers(transformed.headers)
-  if (shouldNoindex) headers.set('x-robots-tag', 'noindex, follow')
-  headers.set('cache-control', 'public, max-age=60')
+  if (shouldNoindex) headers.set('x-robots-tag', url.pathname === '/admin' ? 'noindex, nofollow' : 'noindex, follow')
+  headers.set('cache-control', url.pathname === '/admin' ? 'no-store' : 'public, max-age=60')
   return new Response(transformed.body, { status: transformed.status, headers })
 }
 
 function renderLabFallback(): string {
-  return '<main><article><h1>한 줄 유머 실험실</h1><p>일상에서 관찰한 장면을 직접 만든 유머 문장으로 정리하는 도구입니다. 입력한 내용은 서버에 저장되지 않습니다.</p><h2>관찰, 예상, 전환</h2><p>한 장면을 짧게 묘사하고 보통 기대할 결과를 적은 뒤, 실제로 달랐던 지점에서 끝냅니다. 마지막 문장은 앞의 상황과 연결되어야 처음 읽는 사람도 웃음의 이유를 이해할 수 있습니다.</p><ol><li>관찰: 누가 어디에서 무엇을 했는지 적습니다.</li><li>예상: 그 장면에서 자연스럽게 기대할 결과를 적습니다.</li><li>전환: 예상과 달랐지만 앞의 장면 때문에 납득되는 결과를 적습니다.</li></ol><p>가상 예시: 회의가 5분 일찍 끝났다. 커피 마실 시간이 생겼다고 생각했는데, 그 5분 동안 다음 회의 일정을 잡았다.</p><h2>공유하기 전 확인</h2><p>다른 사람의 글이나 이미지를 그대로 옮기지 않았는지, 특정인의 사생활이나 피해를 웃음거리로 삼지 않는지 확인하세요.</p><p><a href="/contact">직접 만든 글 제안 방법</a></p></article></main>'
+  return '<main><article><h1>한 줄 유머 실험실</h1><p>일상에서 관찰한 장면을 직접 만든 유머 문장으로 정리하는 도구입니다. 입력한 내용은 서버에 저장되지 않습니다.</p><h2>관찰, 예상, 전환</h2><p>한 장면을 짧게 묘사하고 보통 기대할 결과를 적은 뒤, 실제로 달랐던 지점에서 끝냅니다. 마지막 문장은 앞의 상황과 연결되어야 처음 읽는 사람도 웃음의 이유를 이해할 수 있습니다.</p><ol><li>관찰: 누가 어디에서 무엇을 했는지 적습니다.</li><li>예상: 그 장면에서 자연스럽게 기대할 결과를 적습니다.</li><li>전환: 예상과 달랐지만 앞의 장면 때문에 납득되는 결과를 적습니다.</li></ol><p>가상 예시: 회의가 5분 일찍 끝났다. 커피 마실 시간이 생겼다고 생각했는데, 그 5분 동안 다음 회의 일정을 잡았다.</p><h2>공유하기 전 확인</h2><p>다른 사람의 글이나 이미지를 그대로 옮기지 않았는지, 특정인의 사생활이나 피해를 웃음거리로 삼지 않는지 확인하세요.</p><p><a href="/write">직접 만든 글 보내기</a></p></article></main>'
 }
 
 function renderListFallback(posts: Record<string, unknown>[], total: number, page: number, url: URL): string {
@@ -212,13 +212,16 @@ type SocialPost = {
   author_name: string | null
   ads_approved?: number | null
   content_origin?: 'original' | 'licensed' | 'commentary' | null
+  author_kind?: 'reader' | null
+  author_display?: string | null
+  ai_assisted?: number | null
 }
 
-const approvedPostClause = "p.status = 'published' AND r.decision = 'approved' AND LENGTH(TRIM(COALESCE(p.editor_note, ''))) >= 120 AND LENGTH(TRIM(COALESCE(p.title, '') || ' ' || COALESCE(p.summary, '') || ' ' || COALESCE(p.body, ''))) >= 220"
+const authorshipColumns = 'a.author_kind, a.display_name AS author_display, a.ai_assisted'
 
 async function servePostPage(request: Request, env: Env, id: string): Promise<Response> {
   const post = await env.DB.prepare(
-    `SELECT p.id, p.title, p.summary, p.body, p.image_url, p.source_image_url, p.source_url, p.source_name, p.editor_note, p.published_at, p.author_name, r.ads_approved, r.content_origin FROM posts p JOIN editorial_reviews r ON r.post_id = p.id WHERE p.id = ? AND ${approvedPostClause}`,
+    `SELECT p.id, p.title, p.summary, p.body, p.image_url, p.source_image_url, p.source_url, p.source_name, p.editor_note, p.published_at, p.author_name, r.ads_approved, r.content_origin, ${authorshipColumns} ${publicFrom} WHERE p.id = ? AND ${approvedPostClause}`,
   ).bind(id).first<SocialPost>()
 
   if (!post) {
@@ -282,7 +285,9 @@ async function servePostPage(request: Request, env: Env, id: string): Promise<Re
       description,
       mainEntityOfPage: canonicalUrl,
       datePublished: post.published_at || undefined,
-      author: { '@type': 'Organization', name: '잼모아 편집팀' },
+      author: post.author_kind === 'reader' && post.author_display
+        ? { '@type': 'Person', name: post.author_display }
+        : { '@type': 'Organization', name: '잼모아 편집팀' },
       publisher: { '@type': 'Organization', name: '베스테노(Besteno)', url: siteOrigin },
       isBasedOn: validSourceUrl(post.source_url) || undefined,
     }
@@ -305,6 +310,9 @@ async function servePostPage(request: Request, env: Env, id: string): Promise<Re
 
 function isLowQualityPost(post: SocialPost): boolean {
   const text = `${post.title} ${post.summary || ''} ${post.body || ''}`.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+  // Reader posts were reviewed by a person; very short ones stay readable but
+  // are kept out of the search index as thin pages.
+  if (post.author_kind === 'reader') return `${post.title} ${post.body || ''}`.replace(/\s+/g, ' ').trim().length < 220
   return text.length < 220 || (post.editor_note?.trim().length || 0) < 120
 }
 
@@ -331,19 +339,17 @@ function renderPostFallback(post: SocialPost, canonicalUrl: string, comments: { 
   const summary = (post.summary || '').replace(/\s+/g, ' ').trim()
   const body = (post.body || '').replace(/\s+/g, ' ').trim()
   const distinctSummary = summary.length > 30 && summary !== post.title && !body.startsWith(summary.slice(0, 80))
-  const origin = post.content_origin === 'original' ? '<p>AI가 새로 쓴 가상의 이야기입니다. 실제 제보나 실화가 아닙니다.</p>' : ''
-  return `<article data-static-post="true"><h1>${escapeHtml(post.title)}</h1>${origin}${distinctSummary ? `<p>${escapeHtml(summary)}</p>` : ''}${note}<section><h2>게시글 내용</h2>${paragraphs.map((part) => `<p>${escapeHtml(part)}</p>`).join('')}</section>${source}${readerComments}<p><a href="${escapeHtml(canonicalUrl)}">잼모아에서 보기</a></p></article>`
+  const origin = post.author_kind === 'reader'
+    ? `<p>독자 ${escapeHtml(post.author_display || '')}님이 직접 쓴 글입니다. 운영자 검수 후 게시했습니다.${Number(post.ai_assisted) === 1 ? ' 작성자가 AI 도구의 도움을 받았다고 밝혔습니다.' : ''}</p>`
+    : post.content_origin === 'original' ? '<p>AI가 새로 쓴 가상의 이야기입니다. 실제 제보나 실화가 아닙니다.</p>' : ''
+  const showSummary = distinctSummary && post.author_kind !== 'reader'
+  return `<article data-static-post="true"><h1>${escapeHtml(post.title)}</h1>${origin}${showSummary ? `<p>${escapeHtml(summary)}</p>` : ''}${note}<section><h2>게시글 내용</h2>${paragraphs.map((part) => `<p>${escapeHtml(part)}</p>`).join('')}</section>${source}${readerComments}<p><a href="${escapeHtml(canonicalUrl)}">잼모아에서 보기</a></p></article>`
 }
 
 function toDescription(value: string): string {
   return value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180)
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-const siteOrigin = 'https://jammoa.com'
 
 async function serveSitemap(env: Env): Promise<Response> {
   const postUrls: { loc: string; lastmod: string }[] = []
@@ -352,7 +358,7 @@ async function serveSitemap(env: Env): Promise<Response> {
   // remain discoverable instead of silently dropping off the sitemap.
   for (let offset = 0; ; offset += 500) {
     const batch = await env.DB.prepare(
-      `SELECT p.id, p.title, p.summary, p.body, p.image_url, p.source_image_url, p.source_url, p.source_name, p.editor_note, p.published_at, p.author_name, r.content_origin FROM posts p JOIN editorial_reviews r ON r.post_id = p.id WHERE ${approvedPostClause} ORDER BY p.published_at DESC, p.id DESC LIMIT 500 OFFSET ?`,
+      `SELECT p.id, p.title, p.summary, p.body, p.image_url, p.source_image_url, p.source_url, p.source_name, p.editor_note, p.published_at, p.author_name, r.content_origin, ${authorshipColumns} ${publicFrom} WHERE ${approvedPostClause} ORDER BY p.published_at DESC, p.id DESC LIMIT 500 OFFSET ?`,
     ).bind(offset).all<SocialPost>()
     for (const post of batch.results ?? []) {
       if (!isLowQualityPost(post)) postUrls.push({ loc: `${siteOrigin}/posts/${encodeURIComponent(post.id)}`, lastmod: post.published_at || now })
@@ -404,8 +410,8 @@ async function fetchListPage(env: Env, url: URL): Promise<{ posts: Record<string
     bindings.push(board)
   }
   if (search) {
-    const field = scope === 'source' ? 'p.source_name' : scope === 'content'
-      ? "p.title || ' ' || p.summary || ' ' || p.body || ' ' || p.source_name" : 'p.title'
+    const field = scope === 'source' ? "COALESCE(a.display_name, p.source_name)" : scope === 'content'
+      ? "p.title || ' ' || p.summary || ' ' || p.body || ' ' || COALESCE(a.display_name, p.source_name)" : 'p.title'
     conditions.push(`INSTR(LOWER(${field}), LOWER(?)) > 0`)
     bindings.push(search)
   }
@@ -416,8 +422,8 @@ async function fetchListPage(env: Env, url: URL): Promise<{ posts: Record<string
       ? '(real_up_count * 3 + real_comment_count * 1.5) DESC, p.published_at DESC, p.id DESC'
       : 'p.published_at DESC, p.id DESC'
 
-  const from = 'FROM posts p JOIN editorial_reviews r ON r.post_id = p.id'
-  const query = `SELECT p.*, r.ads_approved, r.content_origin, (SELECT COUNT(*) FROM votes v WHERE v.post_id = p.id AND v.value = 1) AS real_up_count, (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id AND c.status = 'visible') AS real_comment_count ${from} ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
+  const from = publicFrom
+  const query = `SELECT p.*, r.ads_approved, r.content_origin, ${authorshipColumns}, (SELECT COUNT(*) FROM votes v WHERE v.post_id = p.id AND v.value = 1) AS real_up_count, (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id AND c.status = 'visible') AS real_comment_count ${from} ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
   const [result, count] = await Promise.all([
     env.DB.prepare(query).bind(...bindings, limit, offset).all<Record<string, unknown>>(),
     env.DB.prepare(`SELECT COUNT(*) AS total ${from} ${where}`).bind(...bindings).first<{ total: number }>(),
@@ -427,20 +433,20 @@ async function fetchListPage(env: Env, url: URL): Promise<{ posts: Record<string
 
 async function recentActivity(env: Env): Promise<Response> {
   const comments = await env.DB.prepare(
-    `SELECT c.id, c.post_id, p.title AS post_title, c.author_name, c.body, c.created_at FROM comments c JOIN posts p ON p.id = c.post_id JOIN editorial_reviews r ON r.post_id = p.id WHERE c.status = 'visible' AND ${approvedPostClause} ORDER BY c.created_at DESC LIMIT 5`,
+    `SELECT c.id, c.post_id, p.title AS post_title, c.author_name, c.body, c.created_at FROM comments c JOIN posts p ON p.id = c.post_id JOIN editorial_reviews r ON r.post_id = p.id LEFT JOIN post_authorship a ON a.post_id = p.id WHERE c.status = 'visible' AND ${approvedPostClause} ORDER BY c.created_at DESC LIMIT 5`,
   ).all()
   return json({ comments: comments.results ?? [] })
 }
 
 async function listBoardCounts(env: Env): Promise<Response> {
   const result = await env.DB.prepare(
-    `SELECT p.board_id, COUNT(*) AS total FROM posts p JOIN editorial_reviews r ON r.post_id = p.id WHERE ${approvedPostClause} GROUP BY p.board_id`,
+    `SELECT p.board_id, COUNT(*) AS total ${publicFrom} WHERE ${approvedPostClause} GROUP BY p.board_id`,
   ).all<{ board_id: string; total: number }>()
   return json({ boards: result.results ?? [] })
 }
 
 async function getPost(env: Env, id: string): Promise<Response> {
-  const post = await env.DB.prepare(`SELECT p.*, r.ads_approved, r.content_origin, (SELECT COUNT(*) FROM votes v WHERE v.post_id = p.id AND v.value = 1) AS real_up_count, (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id AND c.status = 'visible') AS real_comment_count FROM posts p JOIN editorial_reviews r ON r.post_id = p.id WHERE p.id = ? AND ${approvedPostClause}`).bind(id).first()
+  const post = await env.DB.prepare(`SELECT p.*, r.ads_approved, r.content_origin, ${authorshipColumns}, (SELECT COUNT(*) FROM votes v WHERE v.post_id = p.id AND v.value = 1) AS real_up_count, (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id AND c.status = 'visible') AS real_comment_count ${publicFrom} WHERE p.id = ? AND ${approvedPostClause}`).bind(id).first()
   if (!post) {
     return json({ error: 'Post not found' }, 404)
   }
@@ -461,8 +467,11 @@ function toPublicPost(post: Record<string, unknown>): Record<string, unknown> {
     summary: post.summary,
     body: post.body,
     source_url: sourceUrl,
-    source_name: sourceUrl ? new URL(sourceUrl).hostname : String(post.source_name || '잼모아'),
+    source_name: sourceUrl ? new URL(sourceUrl).hostname : post.author_kind === 'reader' ? '독자 작성' : String(post.source_name || '잼모아'),
     content_origin: post.content_origin,
+    author_kind: post.author_kind === 'reader' ? 'reader' : post.content_origin === 'original' ? 'ai_original' : 'editorial',
+    author_display: post.author_kind === 'reader' ? post.author_display : post.content_origin === 'original' ? '잼모아 AI 창작' : '잼모아',
+    ai_assisted: Number(post.ai_assisted || 0) === 1,
     editor_note: post.editor_note,
     indexable: !isLowQualityPost(post as SocialPost),
     ad_eligible: Number(post.ads_approved || 0) === 1 && !isLowQualityPost(post as SocialPost),
@@ -473,20 +482,7 @@ function toPublicPost(post: Record<string, unknown>): Record<string, unknown> {
   }
 }
 
-function sameOriginRequest(request: Request): boolean {
-  const origin = request.headers.get('origin')
-  return origin === new URL(request.url).origin && request.headers.get('content-type')?.includes('application/json') === true
-}
 
-function visitorIdentity(request: Request): { key: string; cookie?: string } {
-  const existing = request.headers.get('cookie')?.match(/(?:^|;\s*)jammoa_visitor=([0-9a-f-]{36})(?:;|$)/i)?.[1]
-  if (existing && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(existing)) {
-    return { key: existing }
-  }
-  const key = crypto.randomUUID()
-  const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : ''
-  return { key, cookie: `jammoa_visitor=${key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${secure}` }
-}
 
 async function addComment(request: Request, env: Env, id: string): Promise<Response> {
   if (!sameOriginRequest(request)) return json({ error: '잘못된 요청입니다.' }, 403)
@@ -497,7 +493,7 @@ async function addComment(request: Request, env: Env, id: string): Promise<Respo
   if (author.length < 2 || author.length > 20 || body.length < 10 || body.length > 1000 || /https?:\/\/|<[^>]+>/i.test(body)) {
     return json({ error: '닉네임은 2~20자, 의견은 10~1000자로 작성하고 링크는 제외해 주세요.' }, 400)
   }
-  const post = await env.DB.prepare(`SELECT p.id FROM posts p JOIN editorial_reviews r ON r.post_id = p.id WHERE p.id = ? AND ${approvedPostClause}`).bind(id).first()
+  const post = await env.DB.prepare(`SELECT p.id ${publicFrom} WHERE p.id = ? AND ${approvedPostClause}`).bind(id).first()
   if (!post) return json({ error: '게시글을 찾을 수 없습니다.' }, 404)
   const visitor = visitorIdentity(request)
   const recent = await env.DB.prepare('SELECT COUNT(*) AS count FROM comments WHERE visitor_key = ? AND created_at > ?')
@@ -516,7 +512,7 @@ async function addComment(request: Request, env: Env, id: string): Promise<Respo
 
 async function addVote(request: Request, env: Env, id: string): Promise<Response> {
   if (!sameOriginRequest(request)) return json({ error: '잘못된 요청입니다.' }, 403)
-  const post = await env.DB.prepare(`SELECT p.id FROM posts p JOIN editorial_reviews r ON r.post_id = p.id WHERE p.id = ? AND ${approvedPostClause}`).bind(id).first()
+  const post = await env.DB.prepare(`SELECT p.id ${publicFrom} WHERE p.id = ? AND ${approvedPostClause}`).bind(id).first()
   if (!post) return json({ error: '게시글을 찾을 수 없습니다.' }, 404)
   const visitor = visitorIdentity(request)
   const result = await env.DB.prepare('INSERT OR IGNORE INTO votes (id, post_id, voter_key, value, created_at) VALUES (?, ?, ?, 1, ?)')
@@ -547,9 +543,3 @@ async function serveR2Image(env: Env, url: URL): Promise<Response> {
   return new Response(object.body, { headers })
 }
 
-function json(payload: unknown, status = 200): Response {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: jsonHeaders,
-  })
-}

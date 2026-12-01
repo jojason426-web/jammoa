@@ -21,6 +21,9 @@ export type Post = {
   source_name: string
   source_url: string | null
   content_origin?: 'original' | 'licensed' | 'commentary'
+  author_kind?: 'reader' | 'ai_original' | 'editorial'
+  author_display?: string | null
+  ai_assisted?: boolean
   editor_note?: string | null
   indexable?: boolean
   ad_eligible?: boolean

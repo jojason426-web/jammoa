@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { LAB_DRAFT_KEY } from './WritePage'
 
 const example = {
   scene: '회의가 5분 일찍 끝났다',
@@ -6,11 +7,12 @@ const example = {
   twist: '그 5분 동안 다음 회의 일정을 잡았다',
 }
 
-export function HumorLab() {
+export function HumorLab({ navigateTo }: { navigateTo: (path: string) => void }) {
   const [scene, setScene] = useState('')
   const [expectation, setExpectation] = useState('')
   const [twist, setTwist] = useState('')
   const [copyStatus, setCopyStatus] = useState('')
+  const [moveConsent, setMoveConsent] = useState(false)
   const trimEnding = (value: string) => value.trim().replace(/[.!?。！？]+$/, '')
   const result = scene.trim() && expectation.trim() && twist.trim()
     ? `${trimEnding(scene)}. “${trimEnding(expectation)}”라고 생각했는데, ${trimEnding(twist)}.`
@@ -31,6 +33,18 @@ export function HumorLab() {
     } catch {
       setCopyStatus('복사할 수 없습니다. 문장을 직접 선택해 복사해 주세요.')
     }
+  }
+
+  const moveToWrite = () => {
+    if (!result || !moveConsent) return
+    try {
+      // Kept only in this tab until the visitor submits from the write page.
+      sessionStorage.setItem(LAB_DRAFT_KEY, JSON.stringify({ text: result }))
+    } catch {
+      setCopyStatus('브라우저 저장 공간을 쓸 수 없어 옮기지 못했습니다. 문장을 복사해 주세요.')
+      return
+    }
+    navigateTo('/write')
   }
 
   return (
@@ -66,6 +80,13 @@ export function HumorLab() {
           <p>{result || '세 칸을 채우면 여기에서 문장을 확인할 수 있습니다.'}</p>
           <button type="button" disabled={!result} onClick={() => void copyResult()}>문장 복사</button>
           <span role="status">{copyStatus}</span>
+          <div className="humor-lab__move">
+            <label>
+              <input type="checkbox" checked={moveConsent} disabled={!result} onChange={(event) => setMoveConsent(event.target.checked)} />
+              이 문장을 글쓰기 화면으로 옮겨 잼모아에 보낼 준비를 합니다. 글쓰기 화면에서 제출하기 전까지 서버로 보내지 않습니다.
+            </label>
+            <button type="button" className="primary" disabled={!result || !moveConsent} onClick={moveToWrite}>이 문장으로 글쓰기</button>
+          </div>
         </div>
       </section>
 
@@ -76,7 +97,7 @@ export function HumorLab() {
           <li>웃음의 대상이 특정 개인의 사생활, 외모, 장애, 피해 경험이 되지 않는지 살펴보세요.</li>
           <li>다른 사람의 글이나 이미지를 거의 그대로 옮기지 않았는지, 이미지 사용 권한이 있는지 확인하세요.</li>
         </ul>
-        <p>이 페이지의 예시는 실제 제보가 아닌 가상의 장면입니다. 직접 만든 글을 사이트에 제안하려면 <a href="/contact">문의 안내</a>를 확인해 주세요. 제보는 검토 후 게시 여부를 결정합니다.</p>
+        <p>이 페이지의 예시는 실제 제보가 아닌 가상의 장면입니다. 직접 만든 글은 <a href="/write" onClick={(event) => { event.preventDefault(); navigateTo('/write') }}>글쓰기</a>에서 보낼 수 있습니다. 보낸 글은 운영자 검수 후 게시 여부를 결정합니다.</p>
       </section>
     </article>
   )

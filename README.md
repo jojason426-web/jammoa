@@ -53,6 +53,17 @@ npm run check:mobile # 별도 터미널에서 npm run dev 실행 후 Chrome 설�
 
 독자 의견은 공개 후 즉시 표시됩니다. 운영자는 댓글을 확인하고 문제가 있으면 D1의 `comments.status`를 `hidden`으로 변경해야 합니다. 현재는 브라우저별 제한을 적용하며, 대규모 스팸 방어에는 Cloudflare WAF 또는 Turnstile 설정이 추가로 필요합니다.
 
+## 독자 글쓰기와 검수
+
+방문자는 `/write`에서 회원가입 없이 텍스트 글을 보낼 수 있습니다. 보낸 글은 비공개 `submissions` 대기열에 들어가고, 운영자가 `/admin`에서 승인해야 공개됩니다. 승인해도 광고는 켜지지 않습니다. 신고가 서로 다른 네트워크 3곳에서 쌓이면 독자 글과 댓글은 운영자 확인 전까지 자동으로 숨겨집니다. `0004_reader_submissions.sql` 적용 후 Worker를 배포하세요.
+
+운영 설정(모두 `npx wrangler secret put`): `ADMIN_TOKEN`(24자 이상), `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `IP_HASH_SALT`, 접수를 열 때 `SUBMISSIONS_OPEN=1`. 로컬에서는 `.dev.vars`에 같은 이름으로 넣고 Turnstile 공식 시험 키를 씁니다. 절차와 복구 방법은 `reports/reader-submissions-2026-12-01.md`에 있습니다.
+
+```bash
+npm run check:worker
+npm run check:submissions
+```
+
 ## R2 webp 가져오기
 
 `.env.example`을 기준으로 `.env`를 만든 뒤 실행합니다.

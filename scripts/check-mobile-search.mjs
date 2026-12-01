@@ -24,6 +24,13 @@ const original = {
   ad_eligible: false,
 }
 
+const readerPost = {
+  ...posts[0], id: 'reader-20261201-abcd1234', title: '5분 일찍 끝난 회의의 행방',
+  source_name: '독자 작성', content_origin: 'licensed', author_kind: 'reader', author_display: '회의실단골', ai_assisted: true,
+  body: '회의가 5분 일찍 끝났다. 커피를 마시려 했는데 그 5분 동안 다음 회의 일정을 잡았다.', editor_note: null, indexable: false, ad_eligible: false,
+}
+let submissionsOpen = false
+
 const browserExecutable = process.env.JAMMOA_BROWSER_EXECUTABLE || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined)
 const browser = await chromium.launch({ headless: true, ...(browserExecutable ? { executablePath: browserExecutable } : {}) })
 try {
@@ -40,24 +47,27 @@ try {
       const limit = Number(url.searchParams.get('limit') || 30)
       return route.fulfill({ json: { posts: filtered.slice(offset, offset + limit), total: filtered.length } })
     }
+    if (url.pathname === '/api/submission-config') return route.fulfill({ json: { open: submissionsOpen, turnstile_site_key: null, limits: {} } })
+    if (url.pathname === '/api/submissions/status') return route.fulfill({ json: { submissions: [] } })
+    if (url.pathname === `/api/posts/${readerPost.id}`) return route.fulfill({ json: { post: readerPost, comments: [] } })
     if (url.pathname === `/api/posts/${original.id}`) return route.fulfill({ json: { post: original, comments: [] } })
     return route.fulfill({ status: 404, json: {} })
   })
   await page.goto('http://127.0.0.1:5173/', { waitUntil: 'networkidle' })
-  await page.getByRole('link', { name: /모바일 검사용 유머 글 1(?:\s|$)/ }).first().waitFor()
+  await page.getByRole('link', { name: /모바일 검사용 유머 글 1(?:\s|\[|$)/ }).first().waitFor()
   assert.equal(await page.locator('script[src*="adsbygoogle"]').count(), 0, 'List pages must not load ad requests')
   assert.equal(await page.locator('meta[name="google-adsense-account"]').getAttribute('content'), 'ca-pub-2463440186274657')
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   assert(overflow <= 1, `Mobile viewport overflows by ${overflow}px`)
   await page.screenshot({ path: 'reports/mobile-search-pages.png', fullPage: true })
   await page.getByRole('link', { name: '다음' }).click()
-  await page.getByRole('link', { name: /모바일 검사용 유머 글 31(?:\s|$)/ }).first().waitFor()
+  await page.getByRole('link', { name: /모바일 검사용 유머 글 31(?:\s|\[|$)/ }).first().waitFor()
   assert.equal(new URL(page.url()).searchParams.get('page'), '2')
   await page.reload({ waitUntil: 'networkidle' })
-  await page.getByRole('link', { name: /모바일 검사용 유머 글 31(?:\s|$)/ }).first().waitFor()
+  await page.getByRole('link', { name: /모바일 검사용 유머 글 31(?:\s|\[|$)/ }).first().waitFor()
   await page.getByRole('textbox', { name: '게시판 검색어' }).fill('유머 글 65')
   await page.locator('.board-search button[type="submit"]').click()
-  await page.getByRole('link', { name: /모바일 검사용 유머 글 65(?:\s|$)/ }).first().waitFor()
+  await page.getByRole('link', { name: /모바일 검사용 유머 글 65(?:\s|\[|$)/ }).first().waitFor()
   assert.equal(new URL(page.url()).searchParams.get('q'), '유머 글 65')
   await page.goto('http://127.0.0.1:5173/?board=legend', { waitUntil: 'networkidle' })
   await page.getByText('출처·권리·편집 내용을 확인한 게시글을 준비하고 있습니다.').waitFor()
@@ -75,6 +85,31 @@ try {
   assert.equal(await page.getByText('출처 자료를 바탕으로 소개했습니다.').count(), 0)
   assert.equal(await page.locator('script[src*="adsbygoogle"]').count(), 0)
   await page.screenshot({ path: 'reports/mobile-original-post.png', fullPage: true })
+  // Writing: closed by default, explicit consent before moving Humor Lab text.
+  await page.goto('http://127.0.0.1:5173/write', { waitUntil: 'networkidle' })
+  await page.getByText('지금은 글 접수를 준비하고 있습니다').waitFor()
+  submissionsOpen = true
+  await page.goto('http://127.0.0.1:5173/humor-lab', { waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: '가상 예시 넣기' }).click()
+  const moveButton = page.getByRole('button', { name: '이 문장으로 글쓰기' })
+  assert(await moveButton.isDisabled(), 'Moving lab text requires explicit consent')
+  await page.getByLabel(/글쓰기 화면으로 옮겨/).check()
+  await moveButton.click()
+  await page.waitForURL('**/write')
+  await page.getByText('유머 실험실에서 만든 문장을 가져왔습니다').waitFor()
+  assert((await page.locator('#write-body').inputValue()).includes('다음 회의 일정을 잡았다'))
+  assert(await page.getByRole('button', { name: '검수 요청하기' }).isDisabled(), 'Rights confirmation is required before submitting')
+  const writeOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  assert(writeOverflow <= 1, `Mobile write page overflows by ${writeOverflow}px`)
+  assert.equal(await page.locator('script[src*="adsbygoogle"]').count(), 0)
+  await page.screenshot({ path: 'reports/mobile-write.png', fullPage: true })
+  await page.goto(`http://127.0.0.1:5173/posts/${readerPost.id}`, { waitUntil: 'networkidle' })
+  await page.getByText('독자가 직접 쓴 글 · 운영자 검수 후 게시 · 작성자가 AI 도구 도움을 밝힘').waitFor()
+  assert.equal(await page.getByText('AI가 작성한 가상 창작').count(), 0, 'Reader posts never carry the AI-original label')
+  await page.getByRole('button', { name: '이 글 신고' }).waitFor()
+  const readerOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  assert(readerOverflow <= 1, `Mobile reader post overflows by ${readerOverflow}px`)
+  await page.screenshot({ path: 'reports/mobile-reader-post.png', fullPage: true })
   console.log('Mobile listing, pagination, reload, search, and width checks passed')
 } finally {
   await browser.close()

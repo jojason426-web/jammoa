@@ -17,7 +17,9 @@
     "review:safe": "node scripts/review-safe-readable-bodies.mjs",
     "drafts:prepare": "node scripts/prepare-original-drafts.mjs",
     "check:search": "node scripts/check-search-pages.mjs",
-    "check:mobile": "node scripts/check-mobile-search.mjs"
+    "check:mobile": "node scripts/check-mobile-search.mjs",
+    "check:worker": "tsc -p worker/tsconfig.check.json",
+    "check:submissions": "node scripts/check-submissions.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.25.0",

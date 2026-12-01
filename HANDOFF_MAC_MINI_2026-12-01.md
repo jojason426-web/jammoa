@@ -73,3 +73,11 @@ npx wrangler deploy --dry-run
 ```
 
 `wrangler.jsonc`의 Cron은 30분마다 실행되며 Queue와 R2 바인딩이 있습니다. 기존 `0002`·`0003`을 다시 적용하거나 오래된 수집 글을 일괄 공개하지 마세요. D1 변경 전에는 현재 스키마와 데이터, 복구 방법을 확인하고, 배포 후에는 `node scripts/check-live-deployment.mjs`와 모바일 화면을 검사하세요. 기존 글 URL에 영향을 주는 변경은 검색 유입과 광고 정책에 직접 영향을 줍니다.
+
+## 2026년 12월 1일 맥 미니 작업: 독자 글쓰기 첫 버전 (로컬 완료, 운영 미반영)
+
+- 대표님 결정: 과거 미검수 글 약 5,307건은 계속 숨긴다. 새 글은 독자 글쓰기로 쌓는다.
+- 회원가입 없는 텍스트 제출, 비공개 검수 대기열, `/admin` 승인·수정 요청·거절, 신고·숨김, Turnstile·속도 제한 등 스팸 방어, 유머 실험실 → 글쓰기(명시 동의)를 구현했다. 상세·검증·운영 반영 순서·복구 방법은 [reports/reader-submissions-2026-12-01.md](reports/reader-submissions-2026-12-01.md).
+- 새 마이그레이션 `0004_reader_submissions.sql`은 운영 DB에 **아직 적용하지 않았다**. Worker는 반드시 0004 적용 뒤에 배포한다.
+- 글쓰기는 `SUBMISSIONS_OPEN=1`과 Turnstile 키가 모두 있어야 열린다. 관리자 API는 `ADMIN_TOKEN`(24자 이상) 없이는 꺼져 있다.
+- 새 검사: `npm run check:worker`, `npm run check:submissions`.

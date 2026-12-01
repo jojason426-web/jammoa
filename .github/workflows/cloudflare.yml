@@ -13,6 +13,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
+      - run: npm run check:worker
+      - run: npm run check:search
+      - run: npm run check:submissions
       - run: npm run build
       - name: Normalize Cloudflare credentials
         shell: bash
@@ -33,4 +37,8 @@ jobs:
           npx wrangler d1 execute jammoa-db --remote --command="SELECT editor_note FROM posts LIMIT 1;"
           npx wrangler d1 execute jammoa-db --remote --command="SELECT visitor_key FROM comments LIMIT 1;"
           npx wrangler d1 execute jammoa-db --remote --command="SELECT decision, ads_approved FROM editorial_reviews LIMIT 1;"
+          npx wrangler d1 execute jammoa-db --remote --command="SELECT post_id, author_kind FROM post_authorship LIMIT 1;"
+          npx wrangler d1 execute jammoa-db --remote --command="SELECT id, status FROM submissions LIMIT 1;"
+          npx wrangler d1 execute jammoa-db --remote --command="SELECT id FROM content_reports LIMIT 1;"
+          npx wrangler d1 execute jammoa-db --remote --command="SELECT id FROM moderation_actions LIMIT 1;"
       - run: npx wrangler deploy

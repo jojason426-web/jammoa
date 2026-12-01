@@ -3,7 +3,10 @@ import type { ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import './App.css'
 import { AdSenseUnit } from './components/AdSenseUnit'
+import { AdminPage } from './components/AdminPage'
 import { HumorLab } from './components/HumorLab'
+import { ReportButton } from './components/ReportButton'
+import { WritePage } from './components/WritePage'
 import { type BoardId, boards, type Post } from './data/mockPosts'
 
 type SortMode = 'latest' | 'best'
@@ -78,7 +81,7 @@ const notices = [
   },
 ]
 
-type MainNavMode = BoardId | 'best' | 'notice' | 'lab'
+type MainNavMode = BoardId | 'best' | 'notice' | 'lab' | 'write'
 
 const galleryLinks: { label: string; mode: MainNavMode }[] = [
   { label: '전체글', mode: 'all' },
@@ -89,9 +92,10 @@ const galleryLinks: { label: string; mode: MainNavMode }[] = [
   { label: '이슈', mode: 'issue' },
   { label: '레전드', mode: 'legend' },
   { label: '유머 실험실', mode: 'lab' },
+  { label: '글쓰기', mode: 'write' },
   { label: '공지', mode: 'notice' },
 ]
-const sideNotices = ['저작권 신고는 문의 페이지에서 접수합니다.', '성인/혐오/불법 콘텐츠는 노출하지 않습니다.', '수집 글은 검수 후 게시됩니다.']
+const sideNotices = ['저작권 신고는 문의 페이지에서 접수합니다.', '성인/혐오/불법 콘텐츠는 노출하지 않습니다.', '독자가 보낸 글은 운영자 검수 후 게시됩니다.']
 const adSlots = {
   bottomRight: (import.meta.env.VITE_ADSENSE_SLOT_BOTTOM_RIGHT ||
     import.meta.env.VITE_ADSENSE_SLOT_SIDE) as string | undefined,
@@ -108,7 +112,7 @@ const businessInfo = {
   email: 'jojason426@gmail.com',
 }
 
-const noindexPaths = ['/ads']
+const noindexPaths = ['/ads', '/write', '/admin']
 
 const infoPages = [
   {
@@ -162,7 +166,8 @@ const infoPages = [
       `운영사: ${businessInfo.companyName}`,
       `운영자: ${businessInfo.operator}`,
       '운영 문의, 저작권 신고, 광고 및 제휴 문의는 이메일로 접수합니다.',
-      '직접 겪은 이야기나 직접 만든 짤을 제보할 때도 이메일로 보내주세요. 출처와 권리 관계를 함께 알려주시면 확인 후 게시 여부를 결정합니다.',
+      '직접 쓴 유머 글은 사이트의 글쓰기 화면에서 회원가입 없이 보낼 수 있습니다. 직접 만든 짤 등 이미지는 아직 이메일로만 받으며, 권리 관계를 함께 알려주시면 확인 후 게시 여부를 결정합니다.',
+      '보낸 글의 삭제를 원하면 접수 번호(글쓰기 화면의 내가 보낸 글에 표시)와 함께 이메일로 요청해 주세요.',
       `이메일: ${businessInfo.email}`,
       '신고 접수 시 게시글 주소, 문제 사유, 권리 증빙 자료를 함께 보내주시면 더 빠르게 확인할 수 있습니다.',
     ],
@@ -173,7 +178,10 @@ const infoPages = [
     paragraphs: [
       '잼모아는 서비스 제공, 보안, 통계 분석, 문의 대응을 위해 필요한 최소한의 정보를 처리합니다.',
       '댓글을 등록하면 닉네임, 댓글 내용, 작성 시각이 공개됩니다. 추천과 댓글의 중복 등록·남용을 줄이기 위해 무작위 방문자 식별 쿠키(jammoa_visitor)를 사용하며 유효기간은 최대 1년입니다.',
-      '한 줄 유머 실험실에 입력한 문장은 브라우저 안에서만 처리하며 사이트 서버에 저장하지 않습니다.',
+      '한 줄 유머 실험실에 입력한 문장은 브라우저 안에서만 처리하며 사이트 서버에 저장하지 않습니다. 방문자가 동의해 글쓰기 화면으로 옮긴 문장도 제출 버튼을 누르기 전까지는 서버로 보내지 않습니다.',
+      '글쓰기로 글을 보내면 닉네임, 제목, 본문, 분류, AI 도구 사용 여부, 권리 확인 동의 시각을 저장하며, 게시가 승인되면 닉네임·제목·본문이 공개됩니다. 도배와 남용을 막기 위해 방문자 식별 쿠키, 접속 IP를 일방향 암호화한 값, 제출 시각을 함께 저장합니다. 원래 IP 주소는 저장하지 않습니다.',
+      '글쓰기의 자동 등록 방지를 위해 Cloudflare Turnstile을 사용하며, 이 과정에서 Cloudflare가 브라우저 정보를 처리할 수 있습니다. 검수 상태 확인용 접수 번호는 방문자 브라우저의 저장 공간(localStorage)에만 보관됩니다.',
+      '신고를 접수하면 신고 사유와 내용, 방문자 식별 쿠키, 접속 IP의 일방향 암호화 값을 저장합니다.',
       'Google AdSense 등 제3자 광고 서비스가 쿠키 또는 유사 기술을 사용해 광고를 표시할 수 있습니다.',
       '방문자는 브라우저 설정을 통해 쿠키 저장을 거부하거나 삭제할 수 있습니다.',
       `개인정보 관련 문의는 ${businessInfo.email} 으로 보내주세요.`,
@@ -186,6 +194,8 @@ const infoPages = [
       '잼모아 이용자는 관련 법령과 사이트 운영 정책을 준수해야 합니다.',
       '무단 광고, 스팸, 악성코드, 개인정보 노출, 저작권 침해 게시물은 제한됩니다.',
       '운영자는 신고 접수 또는 정책 위반 확인 시 게시물을 수정, 이동, 비공개 또는 삭제할 수 있습니다.',
+      '글쓰기로 보낸 글의 저작권은 작성자에게 있습니다. 작성자는 잼모아가 그 글을 게시하고 맞춤법·분류 수준으로 다듬어 노출하는 것을 비독점적으로 허락하며, 언제든 삭제를 요청할 수 있습니다.',
+      '다른 사람의 글·이미지를 옮긴 글, 실존 인물의 개인정보나 비방을 담은 글은 게시하지 않습니다. 여러 방문자의 신고가 쌓인 독자 글과 댓글은 운영자 확인 전까지 자동으로 숨겨질 수 있습니다.',
     ],
   },
   {
@@ -311,7 +321,7 @@ function App() {
       canonical.href = target.toString()
     }
     const infoPage = infoPages.find((page) => page.path === currentPath)
-    document.title = currentPost ? `${currentPost.title} | 잼모아` : currentPath === '/humor-lab' ? '한 줄 유머 실험실 | 잼모아' : infoPage ? `${infoPage.title} | 잼모아` : '게시글 목록 | 잼모아'
+    document.title = currentPost ? `${currentPost.title} | 잼모아` : currentPath === '/humor-lab' ? '한 줄 유머 실험실 | 잼모아' : currentPath === '/write' ? '글쓰기 | 잼모아' : currentPath === '/admin' ? '운영자 검수 | 잼모아' : infoPage ? `${infoPage.title} | 잼모아` : '게시글 목록 | 잼모아'
   }, [currentPath, query, posts, detailPost])
 
   const filteredPosts = posts
@@ -357,6 +367,10 @@ function App() {
   const handleMainNavClick = (mode: MainNavMode, searchTerm?: string) => {
     if (mode === 'lab') {
       navigateTo('/humor-lab')
+      return
+    }
+    if (mode === 'write') {
+      navigateTo('/write')
       return
     }
     if (mode === 'notice') {
@@ -470,6 +484,8 @@ function App() {
   const activeNav: MainNavMode =
     currentPath === '/humor-lab'
       ? 'lab'
+      : currentPath === '/write'
+      ? 'write'
       : currentPath.startsWith('/notices/')
       ? 'notice'
       : sort === 'best'
@@ -479,7 +495,15 @@ function App() {
   const frameProps = { query, setQuery, navigateTo, onMainNavClick: handleMainNavClick, visibleBoards, hasReactions: popularPosts.length > 0 }
 
   if (currentPath === '/humor-lab') {
-    return <ForumFrame activeNav="lab" {...frameProps}><HumorLab /></ForumFrame>
+    return <ForumFrame activeNav="lab" {...frameProps}><HumorLab navigateTo={navigateTo} /></ForumFrame>
+  }
+
+  if (currentPath === '/write') {
+    return <ForumFrame activeNav="write" {...frameProps}><WritePage navigateTo={navigateTo} /></ForumFrame>
+  }
+
+  if (currentPath === '/admin') {
+    return <ForumFrame activeNav="all" {...frameProps}><AdminPage /></ForumFrame>
   }
 
   if (selectedInfoPage) {
@@ -530,6 +554,7 @@ function App() {
   }
 
   if (selectedPost) {
+    const isReader = selectedPost.author_kind === 'reader'
     return (
       <ForumFrame activeNav={selectedPost.board_id} {...frameProps} showAds={Boolean(selectedPost.ad_eligible)}>
         <article className="post-detail">
@@ -538,17 +563,29 @@ function App() {
             <span>{boards.find((board) => board.id === selectedPost.board_id)?.name}</span>
           </div>
           <header className="detail-header">
-            {selectedPost.content_origin === 'original' && <p className="original-post-label">AI가 작성한 가상 창작 · 실화나 독자 제보가 아닙니다</p>}
+            {isReader && <p className="reader-post-label">독자가 직접 쓴 글 · 운영자 검수 후 게시{selectedPost.ai_assisted ? ' · 작성자가 AI 도구 도움을 밝힘' : ''}</p>}
+            {!isReader && selectedPost.content_origin === 'original' && <p className="original-post-label">AI가 작성한 가상 창작 · 실화나 독자 제보가 아닙니다</p>}
             <h1>{selectedPost.title}</h1>
             <dl>
-              <div>
-                <dt>정리</dt>
-                <dd>잼모아 편집팀</dd>
-              </div>
-              <div>
-                <dt>{selectedPost.content_origin === 'original' ? '원고' : '자료 출처'}</dt>
-                <dd>{selectedPost.content_origin === 'original' ? '잼모아 AI 창작' : selectedPost.source_name}</dd>
-              </div>
+              {isReader ? <>
+                <div>
+                  <dt>글쓴이</dt>
+                  <dd>{selectedPost.author_display} <span className="reader-badge">독자</span></dd>
+                </div>
+                <div>
+                  <dt>검수</dt>
+                  <dd>잼모아 운영자</dd>
+                </div>
+              </> : <>
+                <div>
+                  <dt>정리</dt>
+                  <dd>잼모아 편집팀</dd>
+                </div>
+                <div>
+                  <dt>{selectedPost.content_origin === 'original' ? '원고' : '자료 출처'}</dt>
+                  <dd>{selectedPost.content_origin === 'original' ? '잼모아 AI 창작' : selectedPost.source_name}</dd>
+                </div>
+              </>}
               <div>
                 <dt>추천</dt>
                 <dd>{selectedPost.up_count}</dd>
@@ -566,25 +603,28 @@ function App() {
           <div className="detail-body">
             {selectedPost.editor_note?.trim() && (
               <section className="editor-note" aria-labelledby="editor-note-title">
-                <p className="section-eyebrow">{selectedPost.content_origin === 'original' ? '이야기 설계' : '잼모아가 더한 맥락'}</p>
-                <h2 id="editor-note-title">{selectedPost.content_origin === 'original' ? '창작 메모' : '편집 메모'}</h2>
+                <p className="section-eyebrow">{isReader ? '운영자가 덧붙인 말' : selectedPost.content_origin === 'original' ? '이야기 설계' : '잼모아가 더한 맥락'}</p>
+                <h2 id="editor-note-title">{isReader ? '운영자 메모' : selectedPost.content_origin === 'original' ? '창작 메모' : '편집 메모'}</h2>
                 <p>{selectedPost.editor_note}</p>
               </section>
             )}
-            {hasDistinctSummary(selectedPost) && <section className="post-summary"><h2>한눈에 보기</h2><p>{selectedPost.summary}</p></section>}
+            {!isReader && hasDistinctSummary(selectedPost) && <section className="post-summary"><h2>한눈에 보기</h2><p>{selectedPost.summary}</p></section>}
             <section className="source-content" aria-labelledby="source-content-title">
-              <h2 id="source-content-title">{selectedPost.content_origin === 'original' ? '가상 이야기' : '자료 내용'}</h2>
+              <h2 id="source-content-title">{isReader ? '독자 글' : selectedPost.content_origin === 'original' ? '가상 이야기' : '자료 내용'}</h2>
               {selectedPost.image_url && <img src={selectedPost.image_url} alt={`${selectedPost.title} 관련 이미지`} />}
               {selectedPost.body.map((paragraph, index) => (
                 <p key={`${index}-${paragraph}`}>{paragraph}</p>
               ))}
             </section>
             <section className="source-note" aria-label="자료 출처">
-              <h2>{selectedPost.content_origin === 'original' ? '창작 안내' : '자료와 출처'}</h2>
-              <p>{selectedPost.content_origin === 'original'
+              <h2>{isReader ? '작성 안내' : selectedPost.content_origin === 'original' ? '창작 안내' : '자료와 출처'}</h2>
+              <p>{isReader
+                ? '작성자가 직접 썼다고 확인하고 게시를 허락한 글입니다. 운영자가 개인정보·혐오 표현·저작권 기준을 확인한 뒤 공개했습니다. 문제가 보이면 신고해 주세요.'
+                : selectedPost.content_origin === 'original'
                 ? 'AI가 새로 쓴 가상의 이야기입니다. 실제 제보나 실화를 주장하지 않으며 외부 글과 이미지를 옮기지 않았습니다.'
                 : '출처 자료를 바탕으로 소개했습니다. 편집 메모는 잼모아가 직접 작성한 설명입니다.'}</p>
               {selectedPost.source_url && <a href={selectedPost.source_url} target="_blank" rel="nofollow noopener noreferrer">원문 보기 · {selectedPost.source_name}</a>}
+              <div className="post-report"><ReportButton key={selectedPost.id} targetType="post" targetId={selectedPost.id} label="이 글 신고" /></div>
             </section>
             <section className="reader-participation" aria-label="독자 참여">
               <h2>이 글에 대한 생각</h2>
@@ -598,7 +638,7 @@ function App() {
                 <ul>
                   {selectedPost.comments.map((comment) => (
                     <li key={comment.id}>
-                      <div className="comment-meta"><strong>{comment.author_name}</strong><time dateTime={comment.created_at}>{formatDate(comment.created_at)}</time></div>
+                      <div className="comment-meta"><strong>{comment.author_name}</strong><time dateTime={comment.created_at}>{formatDate(comment.created_at)}</time><ReportButton targetType="comment" targetId={comment.id} /></div>
                       <p>{comment.body}</p>
                     </li>
                   ))}
@@ -749,11 +789,11 @@ function App() {
                       <span className="comment-count">[{post.comment_count}]</span>
                     </a>
                     <div className="mobile-post-meta">
-                      <span>잼모아 · {formatDate(post.published_at)}</span>
+                      <span>{authorLabel(post)}{post.author_kind === 'reader' ? ' (독자)' : ''} · {formatDate(post.published_at)}</span>
                       <span>추천 {post.up_count} · 의견 {post.comment_count}</span>
                     </div>
                   </td>
-                  <td className="post-author-cell">잼모아</td>
+                  <td className="post-author-cell">{authorLabel(post)}{post.author_kind === 'reader' && <span className="reader-badge">독자</span>}</td>
                   <td className="post-date-cell">{formatDate(post.published_at)}</td>
                   <td className="post-votes-cell">{post.up_count}</td>
                 </tr>
@@ -770,7 +810,7 @@ function App() {
             >
               {'\uBAA9\uB85D'}
             </button>
-            <button className="primary" onClick={() => navigateTo('/contact')}>글 제보</button>
+            <button className="primary" onClick={() => navigateTo('/write')}>글쓰기</button>
           </div>
 
           <nav className="pagination" aria-label={'\uD398\uC774\uC9C0 \uC774\uB3D9'}>
@@ -947,7 +987,7 @@ function ForumFrame({
   showAds?: boolean
 }) {
   const renderedLinks = galleryLinks.filter(({ mode }) => {
-    if (mode === 'all' || mode === 'lab' || mode === 'notice') return true
+    if (mode === 'all' || mode === 'lab' || mode === 'notice' || mode === 'write') return true
     if (mode === 'best') return hasReactions
     return visibleBoards.some((board) => board.id === mode)
   })
@@ -1017,7 +1057,7 @@ function ForumFrame({
             {renderedLinks.map((link) => (
               <a
                 className={isMainNavActive(link.mode, activeNav) ? 'is-active' : ''}
-                href={link.mode === 'lab' ? '/humor-lab' : link.mode === 'notice' ? '/notices/notice-rules' : link.mode === 'best' ? '/?sort=best' : link.mode === 'all' ? '/' : `/?board=${link.mode}`}
+                href={link.mode === 'lab' ? '/humor-lab' : link.mode === 'write' ? '/write' : link.mode === 'notice' ? '/notices/notice-rules' : link.mode === 'best' ? '/?sort=best' : link.mode === 'all' ? '/' : `/?board=${link.mode}`}
                 key={link.label}
                 onClick={(event) => {
                   event.preventDefault()
@@ -1037,6 +1077,7 @@ function ForumFrame({
       <footer className="site-footer">
         <nav aria-label="사이트 정보">
           <a href="/humor-lab" onClick={(event) => { event.preventDefault(); navigateTo('/humor-lab') }}>한 줄 유머 실험실</a>
+          <a href="/write" onClick={(event) => { event.preventDefault(); navigateTo('/write') }}>글쓰기</a>
           {infoPages.map((page) => (
             <a href={page.path} key={page.path} onClick={(event) => {
               event.preventDefault()
@@ -1131,6 +1172,12 @@ function PostThumbnail({ post, navigateTo }: { post: Post; navigateTo: (path: st
 
 function isMainNavActive(mode: MainNavMode, activeNav: MainNavMode) {
   return mode === activeNav
+}
+
+function authorLabel(post: Post) {
+  if (post.author_kind === 'reader' && post.author_display) return post.author_display
+  if (post.author_kind === 'ai_original' || post.content_origin === 'original') return 'AI 창작'
+  return '잼모아'
 }
 
 function formatDate(value: string) {
