@@ -180,13 +180,13 @@ for (const post of posts) {
     const sourceText = await fetchBody(post);
     const body = makeBody(post, sourceText);
     if (!sourceText) titleOnly += 1;
-    updates.push(`UPDATE posts SET body=${sqlValue(body)} WHERE id=${sqlValue(post.id)};`);
+    updates.push(`UPDATE posts SET body=${sqlValue(body)}, editor_note=NULL, status='review' WHERE id=${sqlValue(post.id)};`);
     crawled += 1;
     console.log(`ok\t${post.id}\t${sourceText.length}\t${post.title}`);
   } catch (error) {
     failed += 1;
     const body = normalizeTitle(post.title);
-    updates.push(`UPDATE posts SET body=${sqlValue(body)} WHERE id=${sqlValue(post.id)};`);
+    updates.push(`UPDATE posts SET body=${sqlValue(body)}, editor_note=NULL, status='review' WHERE id=${sqlValue(post.id)};`);
     console.log(`fail\t${post.id}\t${error.message}`);
   }
 }

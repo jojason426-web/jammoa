@@ -50,7 +50,7 @@ const json = runWrangler([
 ]);
 const rows = JSON.parse(json)[0]?.results || [];
 const sql = rows
-  .map((row) => `UPDATE posts SET body=${sqlValue(bodyFor(row.title))}, summary=${sqlValue(row.title)} WHERE id=${sqlValue(row.id)};`)
+  .map((row) => `UPDATE posts SET body=${sqlValue(bodyFor(row.title))}, summary=${sqlValue(row.title)}, editor_note=NULL, status='review' WHERE id=${sqlValue(row.id)};`)
   .join('\n');
 const file = path.join(tmp, 'refresh-bodies.sql');
 fs.writeFileSync(file, sql, 'utf8');

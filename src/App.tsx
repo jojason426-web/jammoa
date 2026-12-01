@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import './App.css'
 import { AdSenseUnit } from './components/AdSenseUnit'
+import { HumorLab } from './components/HumorLab'
 import { type BoardId, boards, type Post } from './data/mockPosts'
 
 type SortMode = 'latest' | 'best'
@@ -11,21 +12,30 @@ type ViewMode = 'text' | 'image'
 
 const postsPerPage = 30
 
+function readPage(params: URLSearchParams) {
+  const value = Number(params.get('page') || 1)
+  return Number.isFinite(value) ? Math.max(1, Math.min(3334, Math.trunc(value))) : 1
+}
+
 type ApiPost = Omit<Post, 'body' | 'comments'> & {
   body?: string | string[]
-  comments?: string[] | ApiComment[]
+  comments?: ApiComment[]
 }
 
 type ApiComment = {
-  body?: string
-  content?: string
-  text?: string
+  id: string
+  author_name: string
+  body: string
+  created_at: string
+}
+
+type RecentComment = ApiComment & {
+  post_id: string
+  post_title: string
 }
 
 function normalizeApiPost(post: ApiPost): Post {
-  const comments = (post.comments ?? [])
-    .map((comment) => (typeof comment === 'string' ? comment : comment.body || comment.content || comment.text || ''))
-    .filter(Boolean)
+  const comments = (post.comments ?? []).filter((comment) => comment.id && comment.body)
 
   return {
     ...post,
@@ -68,20 +78,20 @@ const notices = [
   },
 ]
 
-type MainNavMode = BoardId | 'best' | 'notice'
+type MainNavMode = BoardId | 'best' | 'notice' | 'lab'
 
 const galleryLinks: { label: string; mode: MainNavMode }[] = [
   { label: '전체글', mode: 'all' },
-  { label: '실시간베스트', mode: 'best' },
+  { label: '독자 반응글', mode: 'best' },
   { label: '유머', mode: 'humor' },
   { label: '짤방', mode: 'meme' },
   { label: '움짤', mode: 'video' },
   { label: '이슈', mode: 'issue' },
   { label: '레전드', mode: 'legend' },
+  { label: '유머 실험실', mode: 'lab' },
   { label: '공지', mode: 'notice' },
 ]
 const sideNotices = ['저작권 신고는 문의 페이지에서 접수합니다.', '성인/혐오/불법 콘텐츠는 노출하지 않습니다.', '수집 글은 검수 후 게시됩니다.']
-const todayKeywords = ['월요일', '회사생활', '반전사진', '웃긴짤', '단톡방', '레전드']
 const adSlots = {
   bottomRight: (import.meta.env.VITE_ADSENSE_SLOT_BOTTOM_RIGHT ||
     import.meta.env.VITE_ADSENSE_SLOT_SIDE) as string | undefined,
@@ -105,13 +115,13 @@ const infoPages = [
     path: '/about',
     title: '서비스 소개',
     paragraphs: [
-      '잼모아는 국내 온라인에서 반응 좋은 유머, 짤방, 이슈성 글을 선별해 보기 쉽게 정리하는 게시판형 콘텐츠 사이트입니다.',
+      '잼모아는 유머, 짤방, 이슈성 자료를 출처와 함께 소개하고 독자의 의견을 모으는 게시판형 사이트입니다.',
       `사이트명: ${businessInfo.siteName}`,
       `공식 URL: ${businessInfo.siteUrl}`,
       `운영사: ${businessInfo.companyName}`,
       `대표자: ${businessInfo.operator}`,
-      '잼모아 편집팀은 공개 커뮤니티와 온라인 게시판에서 화제가 된 글을 확인한 뒤 제목, 대표 이미지, 본문 가독성, 카테고리를 검수해 게시합니다.',
-      '이 사이트는 독자가 빠르게 글을 찾고 읽을 수 있도록 게시판, 검색, 인기글, 상세 페이지를 제공하며 모바일과 PC에서 모두 읽기 쉬운 구성을 유지합니다.',
+      '출처 자료와 잼모아 편집 메모를 구분해 표시합니다. 독자는 실제 댓글과 추천으로 자기 경험과 해석을 더할 수 있습니다.',
+      '편집 메모가 없는 글은 검색 색인에서 제외하고, 원문을 덧붙여 다시 게시하는 일보다 독자에게 새로운 맥락을 제공하는 편집을 우선합니다.',
       '성인물, 혐오, 불법 행위 조장, 개인정보 노출, 저작권 침해 우려가 있는 콘텐츠는 운영 정책에 따라 제한하거나 삭제합니다.',
     ],
   },
@@ -120,8 +130,9 @@ const infoPages = [
     title: '편집팀 안내',
     paragraphs: [
       '잼모아 편집팀은 사이트 주제에 맞는 유머, 짤방, 이슈성 콘텐츠를 선별하고 독자가 이해하기 쉽도록 정리합니다.',
-      '게시 전 확인 항목은 제목과 본문 일치 여부, 이미지 관련성, 선정성 여부, 혐오 및 불법 표현 여부, 권리 침해 가능성입니다.',
-      '출처가 명확하지 않거나 본문이 지나치게 짧아 독립적인 읽을거리가 부족한 글은 공개 범위에서 제외하거나 검색 색인 대상에서 제외합니다.',
+      '게시 전 제목과 본문 일치 여부, 이미지 관련성, 출처, 선정성, 혐오 및 불법 표현, 권리 침해 가능성을 확인합니다.',
+      '원문에서 확인할 수 있는 사실과 잼모아가 더한 해설을 따로 표시합니다. 편집 메모에는 왜 소개하는지, 장면을 이해할 맥락, 독자가 토론할 지점을 직접 작성합니다.',
+      '출처가 불분명하거나 독립적인 해설이 없는 글은 검색 색인 대상에서 제외합니다. 댓글과 추천 수는 실제 독자 활동만 반영합니다.',
       '문제가 되는 게시물은 문의 접수 후 확인하며, 필요한 경우 수정, 비공개, 삭제 조치를 진행합니다.',
       `편집 및 운영 문의: ${businessInfo.email}`,
     ],
@@ -151,6 +162,7 @@ const infoPages = [
       `운영사: ${businessInfo.companyName}`,
       `운영자: ${businessInfo.operator}`,
       '운영 문의, 저작권 신고, 광고 및 제휴 문의는 이메일로 접수합니다.',
+      '직접 겪은 이야기나 직접 만든 짤을 제보할 때도 이메일로 보내주세요. 출처와 권리 관계를 함께 알려주시면 확인 후 게시 여부를 결정합니다.',
       `이메일: ${businessInfo.email}`,
       '신고 접수 시 게시글 주소, 문제 사유, 권리 증빙 자료를 함께 보내주시면 더 빠르게 확인할 수 있습니다.',
     ],
@@ -160,6 +172,8 @@ const infoPages = [
     title: '개인정보처리방침',
     paragraphs: [
       '잼모아는 서비스 제공, 보안, 통계 분석, 문의 대응을 위해 필요한 최소한의 정보를 처리합니다.',
+      '댓글을 등록하면 닉네임, 댓글 내용, 작성 시각이 공개됩니다. 추천과 댓글의 중복 등록·남용을 줄이기 위해 무작위 방문자 식별 쿠키(jammoa_visitor)를 사용하며 유효기간은 최대 1년입니다.',
+      '한 줄 유머 실험실에 입력한 문장은 브라우저 안에서만 처리하며 사이트 서버에 저장하지 않습니다.',
       'Google AdSense 등 제3자 광고 서비스가 쿠키 또는 유사 기술을 사용해 광고를 표시할 수 있습니다.',
       '방문자는 브라우저 설정을 통해 쿠키 저장을 거부하거나 삭제할 수 있습니다.',
       `개인정보 관련 문의는 ${businessInfo.email} 으로 보내주세요.`,
@@ -196,30 +210,81 @@ const infoPages = [
 ]
 
 function App() {
-  const [activeBoard, setActiveBoard] = useState<BoardId>('all')
-  const [sort, setSort] = useState<SortMode>('latest')
-  const [query, setQuery] = useState('')
-  const [searchScope, setSearchScope] = useState<SearchScope>('title')
-  const [currentPage, setCurrentPage] = useState(1)
-  const [viewMode, setViewMode] = useState<ViewMode>('image')
+  const initialParams = new URLSearchParams(window.location.search)
+  const [activeBoard, setActiveBoard] = useState<BoardId>(() => boards.some((board) => board.id === initialParams.get('board')) ? initialParams.get('board') as BoardId : 'all')
+  const [sort, setSort] = useState<SortMode>(() => initialParams.get('sort') === 'best' ? 'best' : 'latest')
+  const [query, setQuery] = useState(() => initialParams.get('q') || '')
+  const [searchScope, setSearchScope] = useState<SearchScope>(() => ['title', 'source', 'content'].includes(initialParams.get('scope') || '') ? initialParams.get('scope') as SearchScope : 'title')
+  const [currentPage, setCurrentPage] = useState(() => readPage(initialParams))
+  const [viewMode, setViewMode] = useState<ViewMode>('text')
   const [posts, setPosts] = useState<Post[]>([])
+  const [popularPosts, setPopularPosts] = useState<Post[]>([])
+  const [boardCounts, setBoardCounts] = useState<Record<string, number>>({})
+  const [totalPosts, setTotalPosts] = useState(0)
   const [detailPost, setDetailPost] = useState<Post | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [postsLoading, setPostsLoading] = useState(true)
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
+  const [commentName, setCommentName] = useState('')
+  const [commentBody, setCommentBody] = useState('')
+  const [commentStatus, setCommentStatus] = useState('')
+  const [commentSubmitting, setCommentSubmitting] = useState(false)
+  const [voteSubmitting, setVoteSubmitting] = useState(false)
+  const [voteStatus, setVoteStatus] = useState('')
+  const [recentComments, setRecentComments] = useState<RecentComment[]>([])
 
   useEffect(() => {
-    fetch('/api/posts?limit=300')
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error('API unavailable'))))
-      .then((data: { posts?: ApiPost[] }) => {
-        setPosts((data.posts ?? []).map(normalizeApiPost))
-      })
-      .catch(() => setPosts([]))
-      .finally(() => setPostsLoading(false))
+    const controller = new AbortController()
+    const params = new URLSearchParams({ limit: String(postsPerPage), offset: String((currentPage - 1) * postsPerPage), sort, scope: searchScope })
+    if (activeBoard !== 'all') params.set('board', activeBoard)
+    if (query.trim()) params.set('q', query.trim())
+    setPostsLoading(true)
+    const timer = window.setTimeout(() => {
+      fetch(`/api/posts?${params}`, { signal: controller.signal })
+        .then((response) => (response.ok ? response.json() : Promise.reject(new Error('API unavailable'))))
+        .then((data: { posts?: ApiPost[]; total?: number }) => {
+          setPosts((data.posts ?? []).map(normalizeApiPost))
+          setTotalPosts(data.total ?? 0)
+        })
+        .catch((error) => { if (error?.name !== 'AbortError') { setPosts([]); setTotalPosts(0) } })
+        .finally(() => { if (!controller.signal.aborted) setPostsLoading(false) })
+    }, query ? 250 : 0)
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [activeBoard, currentPage, query, searchScope, sort])
+
+  useEffect(() => {
+    fetch('/api/activity')
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Activity unavailable')))
+      .then((data: { comments?: RecentComment[] }) => setRecentComments(data.comments ?? []))
+      .catch(() => setRecentComments([]))
   }, [])
 
   useEffect(() => {
-    const handlePopState = () => setCurrentPath(window.location.pathname)
+    fetch('/api/boards')
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Boards unavailable')))
+      .then((data: { boards?: { board_id: string; total: number }[] }) => {
+        setBoardCounts(Object.fromEntries((data.boards ?? []).map((item) => [item.board_id, item.total])))
+      })
+      .catch(() => setBoardCounts({}))
+  }, [])
+
+  useEffect(() => {
+    fetch('/api/posts?sort=best&limit=5')
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Popular posts unavailable')))
+      .then((data: { posts?: ApiPost[] }) => setPopularPosts((data.posts ?? []).map(normalizeApiPost).filter((post) => post.up_count + post.comment_count > 0)))
+      .catch(() => setPopularPosts([]))
+  }, [])
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setCurrentPath(window.location.pathname)
+      const params = new URLSearchParams(window.location.search)
+      setActiveBoard(boards.some((board) => board.id === params.get('board')) ? params.get('board') as BoardId : 'all')
+      setSort(params.get('sort') === 'best' ? 'best' : 'latest')
+      setQuery(params.get('q') || '')
+      setSearchScope(['title', 'source', 'content'].includes(params.get('scope') || '') ? params.get('scope') as SearchScope : 'title')
+      setCurrentPage(readPage(params))
+    }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
@@ -228,49 +293,38 @@ function App() {
     const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]')
     if (!robots) return
 
-    const hasSearchQuery = new URLSearchParams(window.location.search).has('q')
-    const shouldNoindex = noindexPaths.includes(currentPath) || currentPath.startsWith('/notices/') || hasSearchQuery
+    const params = new URLSearchParams(window.location.search)
+    const hasSearchQuery = params.has('q')
+    const postId = currentPath.match(/^\/posts\/([^/]+)$/)?.[1]
+    const currentPost = postId
+      ? (detailPost?.id === postId ? detailPost : posts.find((post) => post.id === postId))
+      : undefined
+    const shouldNoindex = noindexPaths.includes(currentPath) || currentPath.startsWith('/notices/') || hasSearchQuery || params.get('sort') === 'best' || Boolean(postId && (!currentPost || !currentPost.indexable))
     robots.setAttribute('content', shouldNoindex ? 'noindex, follow' : 'index, follow')
-  }, [currentPath, query])
+    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')
+    if (canonical) {
+      const target = new URL(currentPath, window.location.origin)
+      if (currentPath === '/') {
+        if (params.get('board')) target.searchParams.set('board', params.get('board') || '')
+        if (params.get('page') && params.get('page') !== '1') target.searchParams.set('page', params.get('page') || '')
+      }
+      canonical.href = target.toString()
+    }
+    const infoPage = infoPages.find((page) => page.path === currentPath)
+    document.title = currentPost ? `${currentPost.title} | 잼모아` : currentPath === '/humor-lab' ? '한 줄 유머 실험실 | 잼모아' : infoPage ? `${infoPage.title} | 잼모아` : '게시글 목록 | 잼모아'
+  }, [currentPath, query, posts, detailPost])
 
-  const filteredPosts = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase()
-
-    return [...posts]
-      .filter((post) => activeBoard === 'all' || post.board_id === activeBoard)
-      .filter((post) => {
-        if (!normalizedQuery) return true
-        const searchableText =
-          searchScope === 'title'
-            ? post.title
-            : searchScope === 'source'
-              ? post.source_name
-              : `${post.title} ${post.summary} ${post.body.join(' ')} ${post.source_name}`
-        return searchableText.toLowerCase().includes(normalizedQuery)
-      })
-      .sort((a, b) => {
-        if (sort === 'best') {
-          const scoreA = a.up_count * 3 + a.comment_count * 1.5 + a.view_count * 0.1
-          const scoreB = b.up_count * 3 + b.comment_count * 1.5 + b.view_count * 0.1
-          return scoreB - scoreA
-        }
-
-        return new Date(b.published_at).getTime() - new Date(a.published_at).getTime()
-      })
-  }, [activeBoard, posts, query, searchScope, sort])
-
-  useEffect(() => {
-    setCurrentPage(1)
-  }, [activeBoard, query, searchScope, sort])
-
-  const totalPages = Math.max(1, Math.ceil(filteredPosts.length / postsPerPage))
+  const filteredPosts = posts
+  const hasImagePosts = filteredPosts.some((post) => Boolean(post.image_url))
+  const effectiveViewMode = hasImagePosts ? viewMode : 'text'
+  const visibleBoards = boards.filter((board) => (boardCounts[board.id] ?? 0) > 0)
+  const totalPages = Math.max(1, Math.ceil(totalPosts / postsPerPage))
   const safePage = Math.min(currentPage, totalPages)
-  const pagePosts = filteredPosts.slice((safePage - 1) * postsPerPage, safePage * postsPerPage)
+  const pagePosts = posts
 
-  const popularPosts = filteredPosts.slice(0, 5)
   const postMatch = currentPath.match(/^\/posts\/([^/]+)$/)
   const selectedPost = postMatch
-    ? posts.find((post) => post.id === postMatch[1]) || (detailPost?.id === postMatch[1] ? detailPost : undefined)
+    ? (detailPost?.id === postMatch[1] ? detailPost : undefined) || posts.find((post) => post.id === postMatch[1])
     : undefined
   const noticeMatch = currentPath.match(/^\/notices\/([^/]+)$/)
   const selectedNotice = noticeMatch ? notices.find((notice) => notice.id === noticeMatch[1]) : undefined
@@ -278,10 +332,33 @@ function App() {
 
   const navigateTo = (path: string) => {
     window.history.pushState({}, '', path)
-    setCurrentPath(path)
+    setCurrentPath(new URL(path, window.location.origin).pathname)
   }
 
-  const handleMainNavClick = (mode: MainNavMode) => {
+  const navigateListing = (options: { board?: BoardId; sort?: SortMode; query?: string; scope?: SearchScope; page?: number } = {}) => {
+    const nextBoard = options.board ?? activeBoard
+    const nextSort = options.sort ?? sort
+    const nextQuery = options.query ?? query
+    const nextScope = options.scope ?? searchScope
+    const nextPage = options.page ?? 1
+    setActiveBoard(nextBoard)
+    setSort(nextSort)
+    setQuery(nextQuery)
+    setSearchScope(nextScope)
+    setCurrentPage(nextPage)
+    const params = new URLSearchParams()
+    if (nextBoard !== 'all') params.set('board', nextBoard)
+    if (nextSort === 'best') params.set('sort', 'best')
+    if (nextQuery.trim()) { params.set('q', nextQuery.trim()); if (nextScope !== 'title') params.set('scope', nextScope) }
+    if (nextPage > 1) params.set('page', String(nextPage))
+    navigateTo(`/${params.size ? `?${params}` : ''}`)
+  }
+
+  const handleMainNavClick = (mode: MainNavMode, searchTerm?: string) => {
+    if (mode === 'lab') {
+      navigateTo('/humor-lab')
+      return
+    }
     if (mode === 'notice') {
       setSort('latest')
       setActiveBoard('all')
@@ -291,17 +368,11 @@ function App() {
     }
 
     if (mode === 'best') {
-      setSort('best')
-      setActiveBoard('all')
-      setQuery('')
-      navigateTo('/')
+      navigateListing({ board: 'all', sort: 'best', query: '', page: 1 })
       return
     }
 
-    setSort('latest')
-    setActiveBoard(mode)
-    setQuery('')
-    navigateTo('/')
+    navigateListing({ board: mode, sort: 'latest', query: searchTerm ?? '', page: 1 })
   }
 
   useEffect(() => {
@@ -313,7 +384,7 @@ function App() {
     }
 
     const id = decodeURIComponent(match[1])
-    if (posts.some((post) => post.id === id) || detailPost?.id === id) {
+    if (detailPost?.id === id) {
       setDetailLoading(false)
       return
     }
@@ -322,14 +393,16 @@ function App() {
     setDetailLoading(true)
     fetch(`/api/posts/${encodeURIComponent(id)}`)
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error('Post unavailable'))))
-      .then((data: { post?: ApiPost; comments?: string[] }) => {
+      .then((data: { post?: ApiPost; comments?: ApiComment[] }) => {
         if (cancelled || !data.post) return
         const nextPost = normalizeApiPost({
           ...data.post,
           comments: data.comments ?? data.post.comments,
         })
         setDetailPost(nextPost)
-        setPosts((currentPosts) => (currentPosts.some((post) => post.id === nextPost.id) ? currentPosts : [nextPost, ...currentPosts]))
+        setPosts((currentPosts) => currentPosts.some((post) => post.id === nextPost.id)
+          ? currentPosts.map((post) => post.id === nextPost.id ? { ...post, up_count: nextPost.up_count, comment_count: nextPost.comment_count } : post)
+          : [nextPost, ...currentPosts])
       })
       .catch(() => {
         if (!cancelled) setDetailPost(null)
@@ -341,18 +414,77 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [currentPath, detailPost?.id, posts])
+  }, [currentPath, detailPost?.id])
+
+  useEffect(() => {
+    setCommentStatus('')
+    setVoteStatus('')
+    setCommentBody('')
+  }, [currentPath])
+
+  const submitComment = async (post: Post) => {
+    setCommentSubmitting(true)
+    setCommentStatus('')
+    try {
+      const response = await fetch(`/api/posts/${encodeURIComponent(post.id)}/comments`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ author_name: commentName, body: commentBody, website: '' }),
+      })
+      const data = await response.json() as { comment?: ApiComment; error?: string }
+      if (!response.ok || !data.comment) throw new Error(data.error || '의견을 등록하지 못했습니다.')
+      const comment = data.comment
+      setDetailPost({ ...post, comments: [...post.comments, comment], comment_count: post.comment_count + 1 })
+      setPosts((current) => current.map((item) => item.id === post.id ? { ...item, comment_count: item.comment_count + 1 } : item))
+      setRecentComments((current) => [{ ...comment, post_id: post.id, post_title: post.title }, ...current].slice(0, 5))
+      setCommentBody('')
+      setCommentStatus('의견이 등록되었습니다.')
+    } catch (error) {
+      setCommentStatus(error instanceof Error ? error.message : '의견을 등록하지 못했습니다.')
+    } finally {
+      setCommentSubmitting(false)
+    }
+  }
+
+  const submitVote = async (post: Post) => {
+    setVoteSubmitting(true)
+    setVoteStatus('')
+    try {
+      const response = await fetch(`/api/posts/${encodeURIComponent(post.id)}/vote`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      })
+      const data = await response.json() as { up_count?: number; already_voted?: boolean; error?: string }
+      if (!response.ok || typeof data.up_count !== 'number') throw new Error(data.error || '추천을 반영하지 못했습니다.')
+      setDetailPost({ ...post, up_count: data.up_count })
+      setPosts((current) => current.map((item) => item.id === post.id ? { ...item, up_count: data.up_count! } : item))
+      setVoteStatus(data.already_voted ? '이미 추천한 글입니다.' : '추천을 반영했습니다.')
+    } catch (error) {
+      setVoteStatus(error instanceof Error ? error.message : '추천을 반영하지 못했습니다.')
+    } finally {
+      setVoteSubmitting(false)
+    }
+  }
 
   const activeNav: MainNavMode =
-    currentPath.startsWith('/notices/')
+    currentPath === '/humor-lab'
+      ? 'lab'
+      : currentPath.startsWith('/notices/')
       ? 'notice'
       : sort === 'best'
         ? 'best'
         : activeBoard
 
+  const frameProps = { query, setQuery, navigateTo, onMainNavClick: handleMainNavClick, visibleBoards, hasReactions: popularPosts.length > 0 }
+
+  if (currentPath === '/humor-lab') {
+    return <ForumFrame activeNav="lab" {...frameProps}><HumorLab /></ForumFrame>
+  }
+
   if (selectedInfoPage) {
     return (
-      <ForumFrame activeNav={activeNav} query={query} setQuery={setQuery} navigateTo={navigateTo} onMainNavClick={handleMainNavClick}>
+      <ForumFrame activeNav={activeNav} {...frameProps}>
         <InfoPage title={selectedInfoPage.title} paragraphs={selectedInfoPage.paragraphs} />
       </ForumFrame>
     )
@@ -360,7 +492,7 @@ function App() {
 
   if (selectedNotice) {
     return (
-      <ForumFrame activeNav="notice" query={query} setQuery={setQuery} navigateTo={navigateTo} onMainNavClick={handleMainNavClick}>
+      <ForumFrame activeNav="notice" {...frameProps}>
         <article className="post-detail">
           <div className="detail-titlebar">
             <button onClick={() => navigateTo('/')}>목록으로</button>
@@ -372,10 +504,6 @@ function App() {
               <div>
                 <dt>글쓴이</dt>
                 <dd>운영자</dd>
-              </div>
-              <div>
-                <dt>날짜</dt>
-                <dd>17.11.09</dd>
               </div>
               <div>
                 <dt>분류</dt>
@@ -395,7 +523,7 @@ function App() {
 
   if (postMatch && (postsLoading || detailLoading)) {
     return (
-      <ForumFrame activeNav={activeNav} query={query} setQuery={setQuery} navigateTo={navigateTo} onMainNavClick={handleMainNavClick}>
+      <ForumFrame activeNav={activeNav} {...frameProps}>
         <article className="post-detail"><p>게시글을 불러오는 중입니다.</p></article>
       </ForumFrame>
     )
@@ -403,22 +531,23 @@ function App() {
 
   if (selectedPost) {
     return (
-      <ForumFrame activeNav={selectedPost.board_id} query={query} setQuery={setQuery} navigateTo={navigateTo} onMainNavClick={handleMainNavClick}>
+      <ForumFrame activeNav={selectedPost.board_id} {...frameProps} showAds={Boolean(selectedPost.ad_eligible)}>
         <article className="post-detail">
           <div className="detail-titlebar">
             <button onClick={() => navigateTo('/')}>목록으로</button>
             <span>{boards.find((board) => board.id === selectedPost.board_id)?.name}</span>
           </div>
           <header className="detail-header">
+            {selectedPost.content_origin === 'original' && <p className="original-post-label">AI가 작성한 가상 창작 · 실화나 독자 제보가 아닙니다</p>}
             <h1>{selectedPost.title}</h1>
             <dl>
               <div>
-                <dt>글쓴이</dt>
-                <dd>{selectedPost.source_name}</dd>
+                <dt>정리</dt>
+                <dd>잼모아 편집팀</dd>
               </div>
               <div>
-                <dt>조회</dt>
-                <dd>{formatCompact(selectedPost.view_count)}</dd>
+                <dt>{selectedPost.content_origin === 'original' ? '원고' : '자료 출처'}</dt>
+                <dd>{selectedPost.content_origin === 'original' ? '잼모아 AI 창작' : selectedPost.source_name}</dd>
               </div>
               <div>
                 <dt>추천</dt>
@@ -428,22 +557,63 @@ function App() {
                 <dt>댓글</dt>
                 <dd>{selectedPost.comment_count}</dd>
               </div>
+              <div>
+                <dt>게시일</dt>
+                <dd><time dateTime={selectedPost.published_at}>{formatDate(selectedPost.published_at)}</time></dd>
+              </div>
             </dl>
           </header>
           <div className="detail-body">
-            <img src={selectedPost.image_url} alt="" />
-            {selectedPost.body.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
-            <section className="comment-preview" aria-label="댓글 미리보기">
-              <h2>댓글</h2>
-              <ul>
-                {selectedPost.comments.map((comment, index) => (
-                  <li key={comment}>
-                    {index % 2 === 0 ? '잼모아' : '하하잼'}: {comment}
-                  </li>
-                ))}
-              </ul>
+            {selectedPost.editor_note?.trim() && (
+              <section className="editor-note" aria-labelledby="editor-note-title">
+                <p className="section-eyebrow">{selectedPost.content_origin === 'original' ? '이야기 설계' : '잼모아가 더한 맥락'}</p>
+                <h2 id="editor-note-title">{selectedPost.content_origin === 'original' ? '창작 메모' : '편집 메모'}</h2>
+                <p>{selectedPost.editor_note}</p>
+              </section>
+            )}
+            {hasDistinctSummary(selectedPost) && <section className="post-summary"><h2>한눈에 보기</h2><p>{selectedPost.summary}</p></section>}
+            <section className="source-content" aria-labelledby="source-content-title">
+              <h2 id="source-content-title">{selectedPost.content_origin === 'original' ? '가상 이야기' : '자료 내용'}</h2>
+              {selectedPost.image_url && <img src={selectedPost.image_url} alt={`${selectedPost.title} 관련 이미지`} />}
+              {selectedPost.body.map((paragraph, index) => (
+                <p key={`${index}-${paragraph}`}>{paragraph}</p>
+              ))}
+            </section>
+            <section className="source-note" aria-label="자료 출처">
+              <h2>{selectedPost.content_origin === 'original' ? '창작 안내' : '자료와 출처'}</h2>
+              <p>{selectedPost.content_origin === 'original'
+                ? 'AI가 새로 쓴 가상의 이야기입니다. 실제 제보나 실화를 주장하지 않으며 외부 글과 이미지를 옮기지 않았습니다.'
+                : '출처 자료를 바탕으로 소개했습니다. 편집 메모는 잼모아가 직접 작성한 설명입니다.'}</p>
+              {selectedPost.source_url && <a href={selectedPost.source_url} target="_blank" rel="nofollow noopener noreferrer">원문 보기 · {selectedPost.source_name}</a>}
+            </section>
+            <section className="reader-participation" aria-label="독자 참여">
+              <h2>이 글에 대한 생각</h2>
+              <p>비슷한 경험이나 다른 해석이 있다면 의견으로 남겨 주세요.</p>
+              <button type="button" disabled={voteSubmitting} onClick={() => void submitVote(selectedPost)}>공감해요 · {selectedPost.up_count}</button>
+              {voteStatus && <span role="status">{voteStatus}</span>}
+            </section>
+            <section className="comment-preview" aria-label="독자 의견">
+              <h2>독자 의견 {selectedPost.comment_count}</h2>
+              {selectedPost.comments.length ? (
+                <ul>
+                  {selectedPost.comments.map((comment) => (
+                    <li key={comment.id}>
+                      <div className="comment-meta"><strong>{comment.author_name}</strong><time dateTime={comment.created_at}>{formatDate(comment.created_at)}</time></div>
+                      <p>{comment.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="empty-comments">아직 의견이 없습니다. 첫 의견을 남겨 주세요.</p>}
+              <form className="comment-form" onSubmit={(event) => { event.preventDefault(); void submitComment(selectedPost) }}>
+                <label htmlFor="comment-name">닉네임</label>
+                <input id="comment-name" required minLength={2} maxLength={20} value={commentName} onChange={(event) => setCommentName(event.target.value)} placeholder="2~20자" />
+                <label htmlFor="comment-body">의견</label>
+                <textarea id="comment-body" required minLength={10} maxLength={1000} value={commentBody} onChange={(event) => setCommentBody(event.target.value)} placeholder="읽고 든 생각을 적어 주세요 (10~1000자)" />
+                <input className="honeypot" tabIndex={-1} autoComplete="off" aria-hidden="true" name="website" />
+                <p>개인정보와 외부 링크는 적지 마세요. 운영 기준에 맞지 않는 의견은 삭제될 수 있습니다.</p>
+                <button type="submit" disabled={commentSubmitting}>{commentSubmitting ? '등록 중...' : '의견 등록'}</button>
+                {commentStatus && <span role="status">{commentStatus}</span>}
+              </form>
             </section>
           </div>
         </article>
@@ -451,157 +621,167 @@ function App() {
     )
   }
 
+  if (postMatch) {
+    return (
+      <ForumFrame activeNav={activeNav} {...frameProps}>
+        <article className="post-detail"><h1>게시글을 찾을 수 없습니다.</h1><p>삭제되었거나 공개되지 않은 글입니다.</p><a href="/" onClick={(event) => { event.preventDefault(); navigateListing({ board: 'all', sort: 'latest', query: '', page: 1 }) }}>전체글 보기</a></article>
+      </ForumFrame>
+    )
+  }
+
   return (
-    <ForumFrame activeNav={activeNav} query={query} setQuery={setQuery} navigateTo={navigateTo} onMainNavClick={handleMainNavClick}>
+    <ForumFrame activeNav={activeNav} {...frameProps}>
         <section className="board">
           <div className="board-titlebar">
             <h1>유머/움짤/이슈</h1>
             <div className="board-tools" aria-label="게시글 정렬">
-              <button className={sort === 'latest' ? 'is-active' : ''} onClick={() => setSort('latest')}>
+              <button className={sort === 'latest' ? 'is-active' : ''} onClick={() => navigateListing({ sort: 'latest', page: 1 })}>
                 최신글
               </button>
-              <button className={sort === 'best' ? 'is-active' : ''} onClick={() => setSort('best')}>
+              {popularPosts.length > 0 && <button className={sort === 'best' ? 'is-active' : ''} onClick={() => navigateListing({ sort: 'best', page: 1 })}>
                 인기글
-              </button>
+              </button>}
             </div>
           </div>
 
           <div className="category-strip" aria-label="게시판 분류">
             <button
               className={activeBoard === 'all' && sort === 'latest' ? 'is-active' : ''}
-              onClick={() => {
-                setSort('latest')
-                setActiveBoard('all')
-                setQuery('')
-              }}
+              onClick={() => navigateListing({ board: 'all', sort: 'latest', query: '', page: 1 })}
             >
               전체
             </button>
-            {boards.map((board) => (
+            {visibleBoards.map((board) => (
               <button
                 className={activeBoard === board.id ? 'is-active' : ''}
                 key={board.id}
-                onClick={() => {
-                  setSort('latest')
-                  setActiveBoard(board.id)
-                  setQuery('')
-                }}
+                onClick={() => navigateListing({ board: board.id, sort: 'latest', query: '', page: 1 })}
               >
                 {board.name}
               </button>
             ))}
             <span className="category-separator" aria-hidden="true"></span>
             <button
-              className={viewMode === 'text' ? 'is-active' : ''}
+              className={effectiveViewMode === 'text' ? 'is-active' : ''}
               onClick={() => setViewMode('text')}
             >
               {'\uD14D\uC2A4\uD2B8 \uD615\uC2DD'}
             </button>
-            <button
-              className={viewMode === 'image' ? 'is-active' : ''}
+            {hasImagePosts && <button
+              className={effectiveViewMode === 'image' ? 'is-active' : ''}
               onClick={() => setViewMode('image')}
             >
               {'\uC774\uBBF8\uC9C0 \uD615\uC2DD'}
-            </button>
+            </button>}
           </div>
 
-          <FeaturedPosts posts={filteredPosts.slice(0, 4)} navigateTo={navigateTo} />
+          <FeaturedPosts posts={filteredPosts.filter((post) => Boolean(post.image_url)).slice(0, 4)} navigateTo={navigateTo} />
 
-          <table className="post-table">
+          <section className="recent-discussion" aria-labelledby="recent-discussion-title">
+            <div className="recent-discussion__header">
+              <h2 id="recent-discussion-title">최근 독자 의견</h2>
+              <span>실제 등록된 댓글</span>
+            </div>
+            {recentComments.length ? <ul>
+              {recentComments.slice(0, 3).map((comment) => <li key={comment.id}>
+                <a href={`/posts/${comment.post_id}`} onClick={(event) => { event.preventDefault(); navigateTo(`/posts/${comment.post_id}`) }}>
+                  <strong>{comment.post_title}</strong>
+                  <span>{comment.author_name} · {comment.body}</span>
+                </a>
+              </li>)}
+            </ul> : <p>아직 독자 의견이 없습니다. 글을 읽고 첫 의견을 남겨 주세요.</p>}
+          </section>
+
+          <table className={`post-table post-table--${effectiveViewMode}`}>
             <caption>잼모아 유머 게시판 글 목록</caption>
             <colgroup>
               <col className="col-number" />
-              {viewMode === 'image' && <col className="col-thumb" />}
+              {effectiveViewMode === 'image' && <col className="col-thumb" />}
               <col className="col-title" />
               <col className="col-author" />
               <col className="col-date" />
-              <col className="col-views" />
               <col className="col-votes" />
             </colgroup>
             <thead>
               <tr>
-                <th scope="col">번호</th>
-                {viewMode === 'image' && <th scope="col">{'\uC774\uBBF8\uC9C0'}</th>}
+                <th scope="col" className="post-number-cell">번호</th>
+                {effectiveViewMode === 'image' && <th scope="col">{'\uC774\uBBF8\uC9C0'}</th>}
                 <th scope="col">제목</th>
-                <th scope="col">글쓴이</th>
-                <th scope="col">날짜</th>
-                <th scope="col">조회</th>
-                <th scope="col">추천</th>
+                <th scope="col" className="post-author-cell">글쓴이</th>
+                <th scope="col" className="post-date-cell">날짜</th>
+                <th scope="col" className="post-votes-cell">추천</th>
               </tr>
             </thead>
             <tbody>
-              {notices.map((notice, index) => (
+              {notices.map((notice) => (
                 <tr className="notice-row" key={notice.id}>
-                  <td>공지</td>
-                  {viewMode === 'image' && <td aria-hidden="true" className="post-thumb-cell"></td>}
-                  <td>
+                  <td className="post-number-cell">공지</td>
+                  {effectiveViewMode === 'image' && <td aria-hidden="true" className="post-thumb-cell"><span className="mobile-notice-label">공지</span></td>}
+                  <td className="post-title-cell">
                     <a href={`/notices/${notice.id}`} onClick={(event) => {
                       event.preventDefault()
                       navigateTo(`/notices/${notice.id}`)
                     }}>
                       <span className="label label--notice">공지</span>
-                      {notice.title}
+                      <span className="post-title-text">{notice.title}</span>
                     </a>
                   </td>
-                  <td>운영자</td>
-                  <td>17.11.09</td>
-                  <td>{index === 0 ? '3.6M' : '2.8M'}</td>
-                  <td>-</td>
+                  <td className="post-author-cell">운영자</td>
+                  <td className="post-date-cell">공지</td>
+                  <td className="post-votes-cell">-</td>
                 </tr>
               ))}
               {pagePosts.map((post, index) => (
                 <tr key={post.id}>
-                  <td>{filteredPosts.length - ((safePage - 1) * postsPerPage + index)}</td>
-                  {viewMode === 'image' && (
+                  <td className="post-number-cell">{totalPosts - ((safePage - 1) * postsPerPage + index)}</td>
+                  {effectiveViewMode === 'image' && (
                     <td className="post-thumb-cell">
                       <PostThumbnail post={post} navigateTo={navigateTo} />
                     </td>
                   )}
-                  <td>
+                  <td className="post-title-cell">
                     <a href={`/posts/${post.id}`} onClick={(event) => {
                       event.preventDefault()
                       navigateTo(`/posts/${post.id}`)
                     }}>
                       <span className="board-badge">{boards.find((board) => board.id === post.board_id)?.name}</span>
-                      {post.title}
+                      <span className="post-title-text">{post.title}</span>
                       <span className="comment-count">[{post.comment_count}]</span>
                     </a>
+                    <div className="mobile-post-meta">
+                      <span>잼모아 · {formatDate(post.published_at)}</span>
+                      <span>추천 {post.up_count} · 의견 {post.comment_count}</span>
+                    </div>
                   </td>
-                  <td>{post.source_name}</td>
-                  <td>{formatDate(post.published_at)}</td>
-                  <td>{formatCompact(post.view_count)}</td>
-                  <td>{post.up_count}</td>
+                  <td className="post-author-cell">잼모아</td>
+                  <td className="post-date-cell">{formatDate(post.published_at)}</td>
+                  <td className="post-votes-cell">{post.up_count}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {!postsLoading && pagePosts.length === 0 && <p className="empty-comments">{query.trim() ? '검색 조건에 맞는 게시글이 없습니다.' : '출처·권리·편집 내용을 확인한 게시글을 준비하고 있습니다.'}</p>}
 
           <div className="board-actions">
             <button
               onClick={() => {
-                setSort('latest')
-                setActiveBoard('all')
-                setQuery('')
-                setSearchScope('title')
-                setCurrentPage(1)
-                navigateTo('/')
+                navigateListing({ board: 'all', sort: 'latest', query: '', scope: 'title', page: 1 })
               }}
             >
               {'\uBAA9\uB85D'}
             </button>
-            <button className="primary" onClick={() => navigateTo('/contact')}>{'\uAE00\uC4F0\uAE30'}</button>
+            <button className="primary" onClick={() => navigateTo('/contact')}>글 제보</button>
           </div>
 
           <nav className="pagination" aria-label={'\uD398\uC774\uC9C0 \uC774\uB3D9'}>
-            {Array.from({ length: Math.min(totalPages, 5) }, (_, index) => index + 1).map((page) => (
+            {Array.from({ length: Math.min(totalPages, 5) }, (_, index) => Math.max(1, Math.min(safePage - 2, totalPages - 4)) + index).map((page) => (
               <a
                 className={page === safePage ? 'is-active' : ''}
-                href={`/?page=${page}`}
+                href={listingHref(activeBoard, sort, query, searchScope, page)}
                 key={page}
                 onClick={(event) => {
                   event.preventDefault()
-                  setCurrentPage(page)
-                  navigateTo(`/?page=${page}`)
+                  navigateListing({ page })
                 }}
               >
                 {page}
@@ -609,11 +789,10 @@ function App() {
             ))}
             {safePage < totalPages && (
               <a
-                href={`/?page=${safePage + 1}`}
+                href={listingHref(activeBoard, sort, query, searchScope, safePage + 1)}
                 onClick={(event) => {
                   event.preventDefault()
-                  setCurrentPage(safePage + 1)
-                  navigateTo(`/?page=${safePage + 1}`)
+                  navigateListing({ page: safePage + 1 })
                 }}
               >
                 {'\uB2E4\uC74C'}
@@ -623,13 +802,12 @@ function App() {
 
           <form className="board-search" onSubmit={(event) => {
             event.preventDefault()
-            setCurrentPage(1)
-            navigateTo('/')
+            navigateListing({ query, scope: searchScope, page: 1 })
           }}>
             <select
               aria-label={'\uAC80\uC0C9 \uBC94\uC704'}
               value={searchScope}
-              onChange={(event) => setSearchScope(event.target.value as SearchScope)}
+              onChange={(event) => { setSearchScope(event.target.value as SearchScope); setCurrentPage(1) }}
             >
               <option value="title">{'\uC81C\uBAA9'}</option>
               <option value="source">{'\uAE00\uC4F4\uC774'}</option>
@@ -638,7 +816,7 @@ function App() {
             <input
               aria-label={'\uAC8C\uC2DC\uD310 \uAC80\uC0C9\uC5B4'}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setCurrentPage(1) }}
               placeholder={'\uAC80\uC0C9\uC5B4'}
             />
             <button type="submit">
@@ -649,14 +827,12 @@ function App() {
         </section>
 
         <aside className="side-column" aria-label="인기 영역">
-          <section className="rank-panel">
-            <h2>실시간 베스트</h2>
+          {popularPosts.length > 0 && <section className="rank-panel">
+            <h2>독자 반응글</h2>
             <div className="panel-tabs">
-              <button className="is-active">조회</button>
-              <button>추천</button>
-              <button>댓글</button>
+              <span>실제 추천·댓글 기준</span>
             </div>
-            <ol>
+            {popularPosts.length ? <ol>
               {popularPosts.map((post, index) => (
                 <li key={`best-${post.id}`}>
                   <a href={`/posts/${post.id}`} onClick={(event) => {
@@ -668,18 +844,17 @@ function App() {
                   </a>
                 </li>
               ))}
-            </ol>
-          </section>
+            </ol> : <p className="panel-empty">독자 반응이 쌓이면 이곳에 표시됩니다.</p>}
+          </section>}
 
-          <section className="rank-panel">
-            <h2>게시판 랭킹</h2>
+          {visibleBoards.length > 0 && <section className="rank-panel">
+            <h2>게시판 바로가기</h2>
             <ol>
-              {boards.map((board, index) => (
+              {visibleBoards.map((board, index) => (
                 <li key={board.id}>
                   <a href={`/?board=${board.id}`} onClick={(event) => {
                     event.preventDefault()
-                    setActiveBoard(board.id)
-                    navigateTo('/')
+                    navigateListing({ board: board.id, sort: 'latest', query: '', page: 1 })
                   }}>
                     <span>{index + 1}</span>
                     {board.name}
@@ -687,7 +862,7 @@ function App() {
                 </li>
               ))}
             </ol>
-          </section>
+          </section>}
 
           <section className="side-box side-box--notice">
             <h2>운영 안내</h2>
@@ -696,21 +871,6 @@ function App() {
                 <li key={notice}>{notice}</li>
               ))}
             </ul>
-          </section>
-
-          <section className="side-box">
-            <h2>오늘의 키워드</h2>
-            <div className="keyword-cloud">
-              {todayKeywords.map((keyword) => (
-                <a href={`/?q=${encodeURIComponent(keyword)}`} key={keyword} onClick={(event) => {
-                  event.preventDefault()
-                  setQuery(keyword)
-                  navigateTo('/')
-                }}>
-                  {keyword}
-                </a>
-              ))}
-            </div>
           </section>
 
           <section className="side-box side-box--status">
@@ -772,14 +932,25 @@ function ForumFrame({
   setQuery,
   navigateTo,
   onMainNavClick,
+  visibleBoards,
+  hasReactions,
+  showAds = false,
 }: {
   activeNav: MainNavMode
   children: ReactNode
   query: string
   setQuery: (value: string) => void
   navigateTo: (path: string) => void
-  onMainNavClick: (mode: MainNavMode) => void
+  onMainNavClick: (mode: MainNavMode, searchTerm?: string) => void
+  visibleBoards: typeof boards
+  hasReactions: boolean
+  showAds?: boolean
 }) {
+  const renderedLinks = galleryLinks.filter(({ mode }) => {
+    if (mode === 'all' || mode === 'lab' || mode === 'notice') return true
+    if (mode === 'best') return hasReactions
+    return visibleBoards.some((board) => board.id === mode)
+  })
   return (
     <div className="forum-page">
       <a className="skip-link" href="#main-content">
@@ -820,7 +991,10 @@ function ForumFrame({
             <strong>잼모아</strong>
             <span>재미를 모아드립니다</span>
           </a>
-          <form className="hero-search" onSubmit={(event) => event.preventDefault()}>
+          <form className="hero-search" onSubmit={(event) => {
+            event.preventDefault()
+            onMainNavClick('all', query)
+          }}>
             <label htmlFor="top-search">통합검색</label>
             <input
               id="top-search"
@@ -834,16 +1008,16 @@ function ForumFrame({
             </button>
           </form>
           <div className="site-stats">
-            <span>어제 12,840개 게시글 등록</span>
-            <span>총 게시판 수 5개</span>
+            <span>출처와 편집 메모를 구분합니다</span>
+            <span>{visibleBoards.length ? `공개 게시판 ${visibleBoards.length}개` : '검수된 게시글 준비 중'}</span>
           </div>
         </div>
         <nav className="blue-nav" aria-label="주요 메뉴">
           <div>
-            {galleryLinks.map((link) => (
+            {renderedLinks.map((link) => (
               <a
                 className={isMainNavActive(link.mode, activeNav) ? 'is-active' : ''}
-                href="/"
+                href={link.mode === 'lab' ? '/humor-lab' : link.mode === 'notice' ? '/notices/notice-rules' : link.mode === 'best' ? '/?sort=best' : link.mode === 'all' ? '/' : `/?board=${link.mode}`}
                 key={link.label}
                 onClick={(event) => {
                   event.preventDefault()
@@ -859,9 +1033,10 @@ function ForumFrame({
       <main className="forum-shell" id="main-content">
         {children}
       </main>
-      <AdSenseUnit slot={adSlots.bottomRight} className="adsense-unit--bottom-right" />
+      {showAds && <AdSenseUnit slot={adSlots.bottomRight} className="adsense-unit--bottom-right" />}
       <footer className="site-footer">
         <nav aria-label="사이트 정보">
+          <a href="/humor-lab" onClick={(event) => { event.preventDefault(); navigateTo('/humor-lab') }}>한 줄 유머 실험실</a>
           {infoPages.map((page) => (
             <a href={page.path} key={page.path} onClick={(event) => {
               event.preventDefault()
@@ -879,7 +1054,7 @@ function ForumFrame({
             사업장 소재지: {businessInfo.businessAddress} · 업태: {businessInfo.businessType} · 종목: {businessInfo.businessCategory}
           </p>
           <p>
-            잼모아는 웹상에 공개된 유머, 짤방, 이슈성 콘텐츠를 수집한 뒤 요약, 분류, 출처 정보를 중심으로 정리해 소개합니다.
+            잼모아는 출처 자료와 직접 작성한 편집 메모를 구분해 소개하고, 독자의 실제 의견과 추천을 함께 보여줍니다.
             특정 개인이나 단체에 정신적, 재산적 손해를 끼칠 의도는 없으며, 문제가 되는 게시물은 운영 기준에 따라 제한합니다.
           </p>
           <p>
@@ -912,10 +1087,10 @@ function FeaturedPosts({ posts, navigateTo }: { posts: Post[]; navigateTo: (path
   if (!posts.length) return null
 
   return (
-    <section className="featured-posts" aria-label="실시간 베스트">
+    <section className="featured-posts" aria-label="눈에 띄는 글">
       <div className="featured-posts__header">
-        <strong>실시간 베스트</strong>
-        <span>사진과 함께 보는 인기글</span>
+        <strong>눈에 띄는 글</strong>
+        <span>사진과 함께 보는 게시글</span>
       </div>
       <div className="featured-posts__grid">
         {posts.map((post) => (
@@ -938,6 +1113,7 @@ function FeaturedPosts({ posts, navigateTo }: { posts: Post[]; navigateTo: (path
 }
 
 function PostThumbnail({ post, navigateTo }: { post: Post; navigateTo: (path: string) => void }) {
+  if (!post.image_url) return null
   return (
     <a
       className="post-thumb"
@@ -962,9 +1138,19 @@ function formatDate(value: string) {
   return `${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`
 }
 
-function formatCompact(value: number) {
-  if (value >= 10000) return `${Math.round(value / 1000) / 10}만`
-  return value.toLocaleString('ko-KR')
+function hasDistinctSummary(post: Post) {
+  const summary = post.summary.replace(/\s+/g, ' ').trim()
+  const body = post.body.join(' ').replace(/\s+/g, ' ').trim()
+  return summary.length > 30 && summary !== post.title && !body.startsWith(summary.slice(0, 80))
+}
+
+function listingHref(board: BoardId, sort: SortMode, query: string, scope: SearchScope, page: number) {
+  const params = new URLSearchParams()
+  if (board !== 'all') params.set('board', board)
+  if (sort === 'best') params.set('sort', 'best')
+  if (query.trim()) { params.set('q', query.trim()); if (scope !== 'title') params.set('scope', scope) }
+  if (page > 1) params.set('page', String(page))
+  return `/${params.size ? `?${params}` : ''}`
 }
 
 export default App

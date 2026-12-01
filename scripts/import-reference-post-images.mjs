@@ -333,9 +333,6 @@ for (let index = 0; index < currentPosts.length; index += 1) {
     'image/webp',
     '--remote',
   ]);
-  const commentCount = 6 + ((index * 7) % 77);
-  const upCount = 24 + ((index * 13) % 420);
-  const viewCount = 600 + index * 113;
   const boardId = importedPost.boardId || ['humor', 'meme', 'video', 'issue', 'legend'][index % 5];
   updates.push(`UPDATE posts SET
     board_id=${sqlValue(boardId)},
@@ -348,13 +345,14 @@ for (let index = 0; index < currentPosts.length; index += 1) {
     image_key=${sqlValue(key)},
     image_url=${sqlValue(`/images/${key}?v=${imageVersion}`)},
     image_format='webp',
-    author_name=${sqlValue(index % 2 === 0 ? '잼모아' : '하하잼')},
-    view_count=${viewCount},
-    up_count=${upCount},
-    comment_count=${commentCount},
-    status='published',
+    author_name='잼모아 편집팀',
+    view_count=0,
+    up_count=0,
+    comment_count=0,
+    editor_note=NULL,
+    status='review',
     content_hash=${sqlValue(importedPost.hash)},
-    published_at=${sqlValue(new Date(Date.now() - index * 1000 * 60 * 10).toISOString())}
+    published_at=NULL
     WHERE id=${sqlValue(target.id)};`);
 }
 

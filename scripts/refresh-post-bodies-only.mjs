@@ -124,7 +124,7 @@ const postsJson = runWrangler([
 const posts = JSON.parse(postsJson)[0]?.results || [];
 if (!posts.length) throw new Error('No published posts found');
 
-const updates = posts.map((post) => `UPDATE posts SET body=${sqlValue(makeBody(post))} WHERE id=${sqlValue(post.id)};`);
+const updates = posts.map((post) => `UPDATE posts SET body=${sqlValue(makeBody(post))}, editor_note=NULL, status='review' WHERE id=${sqlValue(post.id)};`);
 const sqlFile = path.join(tmp, 'update-bodies-only.sql');
 fs.writeFileSync(sqlFile, updates.join('\n'), 'utf8');
 runWrangler(['d1', 'execute', 'jammoa-db', '--remote', '--file', sqlFile]);

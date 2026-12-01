@@ -194,7 +194,7 @@ for (const row of rows) {
     '--remote',
   ]);
   updates.push(
-    `UPDATE posts SET status='published', image_url='/images/${key}?v=${version}', image_key='${key}', image_format='webp' WHERE id='${row.id}';`,
+    `UPDATE posts SET status='review', editor_note=NULL, image_url='/images/${key}?v=${version}', image_key='${key}', image_format='webp' WHERE id='${row.id}';`,
   );
   console.log(`${row.id}\t${usedKeyword}\t${row.title}`);
 }

@@ -8,7 +8,6 @@ import sharp from 'sharp';
 
 const wrangler = path.resolve('node_modules/wrangler/bin/wrangler.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jammoa-latest-crawl-'));
-const siteBase = 'https://jammoa.com';
 const imageVersion = new Date().toISOString().slice(0, 10).replaceAll('-', '');
 const maxNewPosts = Number(process.env.JAMMOA_CRAWL_LIMIT || 12);
 const maxBodyLength = 1200;
@@ -56,21 +55,6 @@ const sources = [
     listUrls: ['https://www.dogdrip.net/dogdrip', 'https://www.dogdrip.net/dogdrip?page=2'],
     postPattern: /dogdrip\.net\/\d{5,}/i,
   },
-];
-
-const authorNames = [
-  '웃음수집가',
-  '짤줍러',
-  '퇴근요정',
-  '심야독자',
-  '밈탐정',
-  '소소잼',
-  '반전장인',
-  '댓글요정',
-  '오늘도웃김',
-  '잼모아',
-  '하하잼',
-  '드립보관소',
 ];
 
 const blockedText =
@@ -448,7 +432,6 @@ for (let index = 0; index < imported.length; index += 1) {
   const key = `posts/latest/${id}-${imageVersion}.webp`;
   const imageFile = path.join(tmp, `${id}.webp`);
   const publishedAt = new Date(now - index * 1000 * 60 * 8).toISOString();
-  const authorName = authorNames[(postNumber + index) % authorNames.length];
 
   fs.writeFileSync(imageFile, post.image);
   runWrangler([
@@ -469,10 +452,10 @@ for (let index = 0; index < imported.length; index += 1) {
     down_count, comment_count, report_count, status, content_hash, created_at, published_at
   ) VALUES (
     ${sql(id)}, ${sql(post.boardId)}, ${sql(post.title)}, ${sql(post.summary)}, ${sql(post.body)},
-    ${sql(authorName)}, ${sql(`${post.url}#jammoa-${id}`)}, ${sql(post.sourceImageUrl)},
-    ${sql(key)}, ${sql(`/images/${key}?v=${imageVersion}`)}, 'webp', ${sql(authorName)},
-    ${800 + postNumber * 37}, ${20 + (postNumber * 11) % 180}, 0, ${5 + (postNumber * 7) % 80}, 0,
-    'published', ${sql(post.hash)}, ${sql(publishedAt)}, ${sql(publishedAt)}
+    ${sql(post.name)}, ${sql(post.url)}, ${sql(post.sourceImageUrl)},
+    ${sql(key)}, ${sql(`/images/${key}?v=${imageVersion}`)}, 'webp', '잼모아 편집팀',
+    0, 0, 0, 0, 0,
+    'review', ${sql(post.hash)}, ${sql(publishedAt)}, NULL
   );`);
 }
 

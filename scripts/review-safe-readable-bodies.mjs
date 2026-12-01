@@ -147,14 +147,15 @@ for (const post of posts) {
   }
 
   let body = paragraphize(post.body);
-  if (!body || body.length < 30 || junkPattern.test(post.body || '')) {
+  const needsFallback = !body || body.length < 30 || junkPattern.test(post.body || '');
+  if (needsFallback) {
     body = makeFallbackBody(title);
     fallback += 1;
   }
 
   const summary = body.replace(/\s+/g, ' ').slice(0, 180).trim();
   statements.push(
-    `UPDATE posts SET title=${sql(title)}, summary=${sql(summary)}, body=${sql(body)} WHERE id=${sql(post.id)};`,
+    `UPDATE posts SET title=${sql(title)}, summary=${sql(summary)}, body=${sql(body)}${needsFallback ? ", editor_note=NULL, status='review'" : ''} WHERE id=${sql(post.id)};`,
   );
   readable += 1;
 }

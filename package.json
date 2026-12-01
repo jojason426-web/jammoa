@@ -14,7 +14,10 @@
     "db:migrate": "wrangler d1 migrations apply jammoa-db --remote",
     "import:source": "node scripts/import-allowed-source.mjs",
     "crawl:latest": "node scripts/crawl-latest-posts.mjs",
-    "review:safe": "node scripts/review-safe-readable-bodies.mjs"
+    "review:safe": "node scripts/review-safe-readable-bodies.mjs",
+    "drafts:prepare": "node scripts/prepare-original-drafts.mjs",
+    "check:search": "node scripts/check-search-pages.mjs",
+    "check:mobile": "node scripts/check-mobile-search.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.25.0",
